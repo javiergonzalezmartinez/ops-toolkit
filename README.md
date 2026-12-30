@@ -1,13 +1,13 @@
 # ops-toolkit
 
-[![Calculadora de coste hora y OEE](docs/calculadora.png)](https://javiergonzalezmartinez.github.io/ops-toolkit/)
-
-**Calculadora en el navegador / Browser calculator:** <https://javiergonzalezmartinez.github.io/ops-toolkit/>
-
 Small, readable formulas for shop-floor numbers: **hourly cost** and **OEE**.
 Plain Python, no dependencies. Each function is a one-line formula you can check by hand.
 
 Pequeñas fórmulas legibles para números de planta: **coste hora** y **OEE**. Python sin dependencias.
+
+**Calculadora en el navegador / Browser calculator:** <https://javiergonzalezmartinez.github.io/ops-toolkit/>
+
+[![Calculadora de coste hora y OEE](docs/calculadora.png)](https://javiergonzalezmartinez.github.io/ops-toolkit/)
 
 > The numbers in the examples are illustrative inputs, not results from any real company.
 > Los números de los ejemplos son datos de ejemplo, no resultados de ninguna empresa real.
