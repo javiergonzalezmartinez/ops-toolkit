@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X63 · Ascenso por la máxima pendiente</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+svg{max-width:100%;height:auto;display:block}
+.row{display:flex;gap:14px;flex-wrap:wrap}.row label{display:flex;flex-direction:column;font-size:11px;color:#5c6b80}.row input{font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px;width:90px}
+textarea{width:100%;font:12px ui-monospace,monospace;border:1px solid #c9d1db;border-radius:3px;padding:5px}
+@media print{header button{display:none}body{background:#fff}}</style></head><body>
+<header><h1>X63 · Ascenso por la máxima pendiente: modelo de primer orden, ruta y pico (ES / EN)</h1><button onclick="calc()">Calcular / Calculate</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos didácticos publicados</b> — no datos de cliente: el ejemplo de rendimiento de un proceso químico (tiempo de reacción y temperatura) del ejemplo 11.1 de Montgomery, con la tabla 11-3 de la ruta de ascenso. Fuente: Penn State STAT 503, lección 11, online.stat.psu.edu/stat503/lesson/11 (mismo ejemplo; datos también en notas de la Montana State University, ST 578). Calculado en esta página, no se envía nada. / <b>Published didactic example data</b> — not customer data: the chemical process yield example (reaction time and temperature) from Montgomery's example 11.1, with the table 11-3 steepest ascent path. Source: Penn State STAT 503, lesson 11, online.stat.psu.edu/stat503/lesson/11 (same example; data also in Montana State University ST 578 notes). Calculated in this page, nothing is sent anywhere.</div>
+<main>
+<div class="card"><h2>1 · Experimento inicial (variables codificadas) / Initial experiment (coded variables)</h2>
+<label class="src" style="display:block">Primera línea: nombres (2 a 4 factores y la respuesta al final). Después, una corrida por línea con los factores codificados (−1, 0, 1) y la respuesta. Se pide diseño ortogonal: columnas con suma 0 y productos cruzados 0 (un 2^k con puntos centrales en 0 lo cumple). / First line: names (2 to 4 factors, response last). Then one run per line with coded factors (-1, 0, 1) and the response. An orthogonal design is required: zero column sums and zero cross products (a 2^k with center points at 0 qualifies).</label>
+<textarea id="tb" rows="11" oninput="calc()">tiempo temperatura rendimiento
+-1 -1 39.3
+-1 1 40.0
+1 -1 40.9
+1 1 41.5
+0 0 40.3
+0 0 40.5
+0 0 40.7
+0 0 40.2
+0 0 40.6</textarea>
+<div class="row" style="margin-top:6px" id="coding"></div></div>
+<div class="card"><h2>2 · Modelo de primer orden y comprobaciones / First-order model and checks</h2><div class="kpis" id="kp"></div>
+<table id="at" style="margin-top:8px"></table>
+<p class="src">Método (Penn State STAT 503, lección 11, y notas ST 578 de la Montana State University, sección 6, leídas 6 nov 2026): ajuste por mínimos cuadrados de ŷ = b0 + Σ bi·xi; con diseño ortogonal b0 es la media de todas las respuestas y bi = Σxi·y / Σxi². El error puro sale de las réplicas en el centro; la falta de ajuste es el resto del residual (aquí: interacción + curvatura); la curvatura se contrasta con SS = nf·n0·(ȳf − ȳ0)²/(nf + n0) contra una F(1, gl puro). Su salida SAS PROC REG está en las pruebas: b0 = 40,444 (SE 0,0573), b1 = 0,775 y b2 = 0,325 (SE 0,0859; t 9,02 y 3,78), SC modelo 2,825 (F 47,82), SC error puro 0,172 (CM 0,043), falta de ajuste p = 0,9419 y curvatura p = 0,8137 (no significativa: primer orden adecuado). / Least-squares fit of ŷ = b0 + Σ bi·xi; pure error from center replicates; lack of fit is the rest of the residual; curvature tested vs F(1, pure df). The source's SAS PROC REG output is in the tests.</p></div>
+<div class="card"><h2>3 · Ruta de ascenso / Ascent path</h2>
+<div class="row"><label>Paso en x1 (codificado) / step in x1 (coded)<input id="dx1" type="number" step="0.5" value="1" oninput="calc()"></label>
+<label>Número de pasos / number of steps<input id="nst" type="number" min="1" max="40" value="12" oninput="calc()"></label></div>
+<p class="src">La dirección es proporcional a los coeficientes: con paso Δ en x1, cada xj avanza Δ·bj/b1. Con la codificación del ejemplo (1 unidad = 5 min; 1 unidad = 5 °F) un paso Δ = 1 son 5 min y ≈2,1 °F (la fuente redondea a 2 °F y sus dos últimas filas no son consistentes; aquí se calcula sin ese redondeo). / The direction is proportional to the coefficients: with step Δ in x1, each xj advances Δ·bj/b1.</p>
+<label class="src" style="display:block;margin-top:4px">Rendimientos observados en la ruta, uno por línea (opcional; por defecto la tabla 11-3 de la fuente) / Observed yields along the path, one per line (optional; defaults to the source's table 11-3)</label>
+<textarea id="py" rows="6" oninput="calc()">41.0
+42.9
+47.1
+49.7
+53.8
+59.9
+65.0
+70.4
+77.6
+80.3
+76.2
+75.1</textarea>
+<table id="pt" style="margin-top:8px"></table></div>
+<div class="card"><h2>Respuesta a lo largo de la ruta / Response along the path</h2><svg id="ch" viewBox="0 0 860 300" font-size="11"></svg>
+<p class="src">Pico en el paso 10 (85 min, ≈176 °F, 80,3 %); después la respuesta cae: zona candidata para un experimento de segundo orden. / Peak at step 10 (85 min, about 176 °F, 80.3 %); the response drops afterwards: candidate region for a second-order experiment.</p></div>
+<div class="note">Límites / Limits: el modelo de primer orden solo es válido en la zona explorada — comprueba interacción y curvatura antes de caminar; la ruta no predice respuestas (solo dice dónde medir); el paso lo elige el experimentador con criterio de proceso; al llegar a la caída hace falta un nuevo experimento (posiblemente de segundo orden) cerca del pico, no extrapolar el plano; con más de 2-3 factores la dirección sigue valiendo pero no hay gráfico de superficie. / The first-order model is only valid in the explored region — check interaction and curvature before walking; the path does not predict responses (it only says where to measure); the step size is the experimenter's process call; once the response drops, run a new (possibly second-order) experiment near the peak instead of extrapolating the plane.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  const isn = (x) => typeof x === 'number' && isFinite(x);
+  function lgam(x) { const c = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.1208650973866179e-2, -0.5395239384953e-5]; let y = x, t = x + 5.5; t -= (x + 0.5) * Math.log(t); let s = 1.000000000190015; for (let j = 0; j < 6; j++) s += c[j] / ++y; return -t + Math.log(2.5066282746310005 * s / x); }
+  function betacf(a, b, x) { const MAXIT = 300, EPS = 3e-16, FPMIN = 1e-300; let qab = a + b, qap = a + 1, qam = a - 1, c = 1, d = 1 - qab * x / qap; if (Math.abs(d) < FPMIN) d = FPMIN; d = 1 / d; let h = d; for (let m = 1; m <= MAXIT; m++) { const m2 = 2 * m; let aa = m * (b - m) * x / ((qam + m2) * (a + m2)); d = 1 + aa * d; if (Math.abs(d) < FPMIN) d = FPMIN; c = 1 + aa / c; if (Math.abs(c) < FPMIN) c = FPMIN; d = 1 / d; h *= d * c; aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2)); d = 1 + aa * d; if (Math.abs(d) < FPMIN) d = FPMIN; c = 1 + aa / c; if (Math.abs(c) < FPMIN) c = FPMIN; d = 1 / d; const del = d * c; h *= del; if (Math.abs(del - 1) < EPS) break; } return h; }
+  function ibeta(x, a, b) { if (x <= 0) return 0; if (x >= 1) return 1; const bt = Math.exp(lgam(a + b) - lgam(a) - lgam(b) + a * Math.log(x) + b * Math.log(1 - x)); return x < (a + 1) / (a + b + 2) ? bt * betacf(a, b, x) / a : 1 - bt * betacf(b, a, 1 - x) / b; }
+  function fsf(f, d1, d2) { if (!(f > 0) || d1 < 1 || d2 < 1) return NaN; return ibeta(d2 / (d2 + d1 * f), d2 / 2, d1 / 2); }
+  function parse(t) {
+    const lines = String(t).split(/\n/).map((l) => l.trim()).filter((l) => l.length);
+    if (lines.length < 4) return { ok: false };
+    const names = lines[0].split(/[,\s]+/);
+    if (names.length < 3 || names.length > 5 || names.some((nm) => !nm || !isNaN(parseFloat(nm)))) return { ok: false };
+    const k = names.length - 1;
+    const rows = [];
+    for (let i = 1; i < lines.length; i++) {
+      const v = lines[i].split(/[,\s]+/).map((x) => parseFloat(x.replace(',', '.')));
+      if (v.length !== names.length || v.some((x) => !isn(x))) return { ok: false };
+      rows.push(v);
+    }
+    return { ok: true, k, names, rows };
+  }
+  // rows: n x (k+1); coded factors must form an orthogonal design (zero sums, zero cross products, values in {-1,0,1})
+  function fit(k, rows) {
+    const n = rows.length;
+    if (!(k >= 2 && k <= 4) || n < k + 2) return { ok: false };
+    const X = rows.map((r) => r.slice(0, k)), Y = rows.map((r) => r[k]);
+    for (const x of X) if (x.some((v) => v !== -1 && v !== 0 && v !== 1)) return { ok: false, reason: 'values' };
+    const col = (j) => X.map((x) => x[j]);
+    for (let j = 0; j < k; j++) {
+      const cj = col(j);
+      if (Math.abs(cj.reduce((a, v) => a + v, 0)) > 1e-12) return { ok: false, reason: 'ortho' };
+      for (let m = j + 1; m < k; m++) {
+        const cm = col(m);
+        if (Math.abs(cj.reduce((a, v, i) => a + v * cm[i], 0)) > 1e-12) return { ok: false, reason: 'ortho' };
+      }
+      if (cj.every((v) => v === 0)) return { ok: false, reason: 'ortho' };
+    }
+    const sxx = Array.from({ length: k }, (_, j) => col(j).reduce((a, v) => a + v * v, 0));
+    const b0 = Y.reduce((a, v) => a + v, 0) / n;
+    const b = sxx.map((s, j) => col(j).reduce((a, v, i) => a + v * Y[i], 0) / s);
+    const yhat = X.map((x) => b0 + x.reduce((a, v, j) => a + v * b[j], 0));
+    const ssRes = Y.reduce((a, v, i) => a + (v - yhat[i]) * (v - yhat[i]), 0);
+    const ssTot = Y.reduce((a, v) => a + (v - b0) * (v - b0), 0);
+    const ssMod = b.reduce((a, v, j) => a + v * v * sxx[j], 0);
+    const dfRes = n - k - 1, msRes = ssRes / dfRes;
+    const centerIdx = X.map((x, i) => (x.every((v) => v === 0) ? i : -1)).filter((i) => i >= 0);
+    const factIdx = X.map((x, i) => (x.every((v) => v === 0) ? -1 : i)).filter((i) => i >= 0);
+    let pure = null, lof = null, curv = null;
+    if (centerIdx.length >= 2) {
+      const yc = centerIdx.map((i) => Y[i]), m0 = yc.reduce((a, v) => a + v, 0) / yc.length;
+      const ssPure = yc.reduce((a, v) => a + (v - m0) * (v - m0), 0), dfPure = yc.length - 1, msPure = ssPure / dfPure;
+      pure = { ss: ssPure, df: dfPure, ms: msPure, mean: m0 };
+      const ssLof = ssRes - ssPure, dfLof = dfRes - dfPure;
+      if (dfLof > 0 && msPure > 0) {
+        const fLof = (ssLof / dfLof) / msPure;
+        lof = { ss: ssLof, df: dfLof, f: fLof, p: fsf(fLof, dfLof, dfPure) };
+      }
+      const mf = factIdx.reduce((a, i) => a + Y[i], 0) / factIdx.length;
+      const ssQuad = factIdx.length * yc.length * (mf - m0) * (mf - m0) / n;
+      if (msPure > 0) {
+        const fQ = ssQuad / msPure;
+        curv = { meanFact: mf, ss: ssQuad, f: fQ, p: fsf(fQ, 1, dfPure) };
+      }
+    }
+    const se0 = Math.sqrt(msRes / n), se = sxx.map((s) => Math.sqrt(msRes / s));
+    const coefs = [{ name: 'b0', est: b0, se: se0, t: b0 / se0 }].concat(b.map((v, j) => ({ name: 'b' + (j + 1), est: v, se: se[j], t: v / se[j] })));
+    coefs.forEach((c) => { c.p = fsf(c.t * c.t, 1, dfRes); });
+    const fMod = (ssMod / k) / msRes;
+    return {
+      ok: true, k, n, b0, b, sxx, yhat, ssRes, ssTot, ssMod, dfRes, msRes,
+      fMod, pMod: fsf(fMod, k, dfRes), r2: ssMod / ssTot, r2adj: 1 - (ssRes / dfRes) / (ssTot / (n - 1)),
+      coefs, pure, lof, curv, nCenter: centerIdx.length, nFact: factIdx.length
+    };
+  }
+  // path of steepest ascent: step dx1 in x1, factor j moves dx1*b[j]/b[0] per step
+  function path(k, b, coding, dx1, nSteps) {
+    if (!(dx1 > 0) || !isn(dx1) || !Number.isInteger(nSteps) || nSteps < 1 || nSteps > 40) return { ok: false };
+    if (!coding || coding.length !== k || coding.some((c) => !isn(c.center) || !isn(c.scale) || c.scale === 0)) return { ok: false };
+    if (!(Math.abs(b[0]) > 1e-12)) return { ok: false };
+    const steps = [];
+    for (let i = 1; i <= nSteps; i++) {
+      const x = b.map((bj) => i * dx1 * bj / b[0]);
+      steps.push({ i, x, nat: x.map((v, j) => coding[j].center + coding[j].scale * v) });
+    }
+    return { ok: true, ratio: b.map((bj) => bj / b[0]), steps };
+  }
+  function peak(ys) {
+    if (!ys.length || ys.some((y) => !isn(y))) return { ok: false };
+    let bi = 0;
+    for (let i = 1; i < ys.length; i++) if (ys[i] > ys[bi]) bi = i;
+    return { ok: true, step: bi + 1, value: ys[bi], declinesAfter: bi < ys.length - 1 && ys[bi + 1] < ys[bi] };
+  }
+  return { parse, fit, path, peak, fsf };
+})();
+/*ENDCALC*/
+const $ = (i) => document.getElementById(i);
+const isn = (x) => typeof x === 'number' && isFinite(x);
+const fmt = (v, d) => v === undefined || v === null || !isFinite(v) ? '—' : (+v).toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d });
+function buildCoding(k, names) {
+  const box = $('coding');
+  const prev = Array.from(box.querySelectorAll('input')).map((i) => i.value);
+  box.innerHTML = names.slice(0, k).map((nm, j) => `<label>Codificación ${nm} / coding: centro + escala·x<input data-j="${j}" data-f="center" value="${prev[2 * j] !== undefined ? prev[2 * j] : [35, 155, 0, 0][j]}" oninput="calc()"><input data-j="${j}" data-f="scale" value="${prev[2 * j + 1] !== undefined ? prev[2 * j + 1] : [5, 5, 1, 1][j]}" oninput="calc()" style="margin-top:2px"></label>`).join('');
+}
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+function calc() {
+  const pr = CALC.parse($('tb').value);
+  if (!pr.ok) { $('kp').innerHTML = '<div class="kpi"><b class="flag">Entrada no válida / invalid input</b></div>'; $('at').innerHTML = ''; $('pt').innerHTML = ''; $('ch').innerHTML = ''; return; }
+  if (!$('coding').children.length || $('coding').children.length !== pr.k) buildCoding(pr.k, pr.names);
+  const coding = [];
+  $('coding').querySelectorAll('label').forEach((l, j) => { const ii = l.querySelectorAll('input'); coding.push({ center: parseFloat(ii[0].value), scale: parseFloat(ii[1].value) }); });
+  const f = CALC.fit(pr.k, pr.rows);
+  if (!f.ok) { $('kp').innerHTML = `<div class="kpi"><b class="flag">${f.reason === 'ortho' ? 'Diseño no ortogonal / non-orthogonal design' : 'Valores deben ser −1, 0, 1 / values must be −1, 0, 1'}</b></div>`; $('at').innerHTML = ''; $('pt').innerHTML = ''; $('ch').innerHTML = ''; return; }
+  $('kp').innerHTML = `<div class="kpi">R²<b>${fmt(f.r2, 3)}</b></div><div class="kpi">F modelo / model<b>${fmt(f.fMod, 2)}</b></div><div class="kpi">p modelo / model p<b>${fmt(f.pMod, 4)}</b></div>${f.curv ? `<div class="kpi">Curvatura p<b class="${f.curv.p < 0.05 ? 'flag' : 'ok'}">${fmt(f.curv.p, 4)}</b></div>` : ''}`;
+  let rows = '<tr><th>Término / term</th><th class="r">Coeficiente / coef</th><th class="r">SE</th><th class="r">t</th><th class="r">p</th></tr>';
+  f.coefs.forEach((c, i) => { rows += `<tr><td>${i === 0 ? 'media / mean' : esc(pr.names[i - 1])}</td><td class="r">${fmt(c.est, 4)}</td><td class="r">${fmt(c.se, 4)}</td><td class="r">${fmt(c.t, 2)}</td><td class="r">${fmt(c.p, 4)}</td></tr>`; });
+  if (f.pure) rows += `<tr><td>Error puro / pure error (gl ${f.pure.df})</td><td class="r">SC ${fmt(f.pure.ss, 4)}</td><td class="r">CM ${fmt(f.pure.ms, 4)}</td><td class="r">—</td><td class="r">—</td></tr>`;
+  if (f.lof) rows += `<tr><td>Falta de ajuste / lack of fit (gl ${f.lof.df})</td><td class="r">SC ${fmt(f.lof.ss, 5)}</td><td class="r">F ${fmt(f.lof.f, 2)}</td><td class="r">—</td><td class="r">${fmt(f.lof.p, 4)}</td></tr>`;
+  if (f.curv) rows += `<tr><td>Curvatura ȳf − ȳ0 = ${fmt(f.curv.meanFact - f.pure.mean, 3)}</td><td class="r">SC ${fmt(f.curv.ss, 5)}</td><td class="r">F ${fmt(f.curv.f, 4)}</td><td class="r">—</td><td class="r">${fmt(f.curv.p, 4)}</td></tr>`;
+  $('at').innerHTML = rows;
+  const nst = Math.min(40, Math.max(1, parseInt($('nst').value, 10) || 12)), dx1 = parseFloat($('dx1').value);
+  const pa = CALC.path(pr.k, f.b, coding, dx1, nst);
+  const ys = $('py').value.split(/\n/).map((l) => l.trim()).filter((l) => l.length).map((l) => parseFloat(l.replace(',', '.')));
+  const pk = CALC.peak(ys);
+  if (!pa.ok) { $('pt').innerHTML = ''; $('ch').innerHTML = ''; return; }
+  let pr2 = `<tr><th class="r">Paso / step</th>${pr.names.slice(0, pr.k).map((nm, j) => `<th class="r">${esc(nm)} cod</th><th class="r">${esc(nm)} nat</th>`).join('')}<th class="r">Observado / observed</th></tr>`;
+  pa.steps.forEach((st) => {
+    const y = ys[st.i - 1];
+    const isPk = pk.ok && pk.step === st.i;
+    pr2 += `<tr${isPk ? ' style="background:#e3f3e6"' : ''}><td class="r">${st.i}</td>${st.x.map((v, j) => `<td class="r">${fmt(v, 2)}</td><td class="r">${fmt(st.nat[j], 1)}</td>`).join('')}<td class="r">${isn(y) ? `<b>${fmt(y, 1)}</b>${isPk ? ' ← pico / peak' : ''}` : '—'}</td></tr>`;
+  });
+  $('pt').innerHTML = pr2;
+  const W = 860, H = 300, x0 = 50, y0 = 20, cw = W - x0 - 20, chh = H - y0 - 40;
+  let s = `<rect x="${x0}" y="${y0}" width="${cw}" height="${chh}" fill="#fbfcfe" stroke="#c9d1db"/>`;
+  if (pk.ok && ys.length > 1) {
+    const lo = Math.min.apply(null, ys), hi = Math.max.apply(null, ys), rg = (hi - lo) || 1;
+    const X = (i) => x0 + (cw * (i + 0.5)) / ys.length, Yc = (v) => y0 + chh - (chh * (v - lo + 0.1 * rg)) / (1.2 * rg);
+    let pathd = '';
+    ys.forEach((v, i) => { pathd += (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Yc(v).toFixed(1); });
+    s += `<path d="${pathd}" fill="none" stroke="#0b7285" stroke-width="2"/>`;
+    ys.forEach((v, i) => { s += `<circle cx="${X(i)}" cy="${Yc(v)}" r="4" fill="${pk.step === i + 1 ? '#1b6b34' : '#0b7285'}"/>`; });
+    s += `<text x="${X(pk.step - 1)}" y="${Yc(pk.value) - 10}" text-anchor="middle" fill="#1b6b34" font-weight="600">pico / peak: ${fmt(pk.value, 1)}</text>`;
+    for (let g = 0; g <= 4; g++) { const v = lo - 0.1 * rg + (1.2 * rg * g) / 4, y = Yc(v); s += `<line x1="${x0}" y1="${y}" x2="${x0 + cw}" y2="${y}" stroke="#e4e9f0"/><text x="${x0 - 6}" y="${y + 3}" text-anchor="end" fill="#5c6b80">${fmt(v, 1)}</text>`; }
+    for (let i = 0; i < ys.length; i++) if (i % Math.ceil(ys.length / 12) === 0) s += `<text x="${X(i)}" y="${y0 + chh + 14}" text-anchor="middle" fill="#5c6b80">${i + 1}</text>`;
+    s += `<text x="${x0 + cw / 2}" y="${H - 4}" text-anchor="middle" fill="#5c6b80">Paso en la ruta / path step</text>`;
+  } else {
+    s += `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="#5c6b80">Pega los rendimientos observados en la ruta / paste observed path yields</text>`;
+  }
+  $('ch').innerHTML = s;
+}
+calc();
+</script>
+</body></html>

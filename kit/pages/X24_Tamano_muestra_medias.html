@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X24 · Tamaño de muestra para comparar dos medias</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td:first-child input{min-width:170px}td input{width:100%;font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px}td.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+@media print{header button{display:none}body{background:#fff}}
+td:first-child input{min-width:80px}.row{display:flex;gap:14px;flex-wrap:wrap}.row label{display:flex;flex-direction:column;font-size:11px;color:#5c6b80}.row input{font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px;width:130px}select{font:inherit}td input[type=date]{min-width:125px}
+.m td{text-align:center;padding:6px;border:1px solid #fff;font-weight:600}.m th{text-align:center}select{margin-left:8px}</style></head><body>
+<header><h1>X24 · Tamaño de muestra y potencia: dos medias (ES / EN)</h1><button onclick="calc()">Calcular / Calculate</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data (σ and difference are invented). Calculated in this page, nothing is sent anywhere. σ must come from your own earlier data; if it is a guess, the result is a guess.</div>
+<main>
+<div class="card"><h2>Entradas / Inputs</h2><div class="row">
+<label>σ (desviación típica) / std dev<input id="s" type="number" value="2" step="any" oninput="calc()"></label>
+<label>Diferencia a detectar δ / difference<input id="d" type="number" value="1" step="any" oninput="calc()"></label>
+<label>Nivel α (2 colas)<select id="a" onchange="calc()"><option value="0.1">0,10</option><option value="0.05" selected>0,05</option><option value="0.01">0,01</option></select></label>
+<label>Potencia 1-β / power<select id="p" onchange="calc()"><option value="0.8" selected>80 %</option><option value="0.9">90 %</option><option value="0.95">95 %</option></select></label>
+<label>n por grupo para ver su potencia / n per group<input id="n" type="number" value="30" step="1" oninput="calc()"></label></div></div>
+<div class="card"><h2>Resultado / Result</h2><div class="kpis" id="k"></div>
+<p class="src">Método: aproximación normal con σ conocida (Wikipedia "Sample size determination", leída 2 oct 2026): n por grupo = 2·((z<sub>1-α/2</sub> + z<sub>1-β</sub>)·σ/δ)², redondeado hacia arriba. Potencia con n dado = Φ(δ/(σ√(2/n)) - z<sub>1-α/2</sub>) + Φ(-δ/(σ√(2/n)) - z<sub>1-α/2</sub>), con Φ por Abramowitz-Stegun 7.1.26 (error ~1,5·10⁻⁷). Los z son constantes de tabla. / Normal approximation, known σ.</p></div>
+<div class="card"><h2>n por grupo según δ / n per group vs δ</h2><svg id="ch" width="860" height="300" font-size="11"></svg></div>
+<div class="note">Límites / Limits: no usa la t de Student (con n pequeño el n real es algo mayor: suma unas 1-2 unidades por grupo como orden de magnitud, no calculado aquí); dos grupos independientes del mismo tamaño y misma σ; datos aproximadamente normales; no cubre pruebas pareadas ni de una cola. / No t-correction, equal groups and σ, independent samples.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  const Z = { a: { 0.1: 1.6448536269514722, 0.05: 1.959963984540054, 0.01: 2.5758293035489004 }, p: { 0.8: 0.8416212335729143, 0.9: 1.2815515655446004, 0.95: 1.6448536269514722 } };
+  const isn = (x) => typeof x === 'number' && isFinite(x);
+  function Phi(x) { const a = Math.abs(x) / Math.SQRT2, t = 1 / (1 + 0.3275911 * a), y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-a * a); return x >= 0 ? 0.5 * (1 + y) : 0.5 * (1 - y); }
+  function nraw(s, d, a, p) { if (!isn(s) || !isn(d) || s <= 0 || d === 0 || !Z.a[a] || !Z.p[p]) return null; return 2 * Math.pow((Z.a[a] + Z.p[p]) * s / d, 2); }
+  function nreq(s, d, a, p) { const r = nraw(s, d, a, p); return r === null ? null : Math.ceil(r - 1e-9); }
+  function power(n, s, d, a) { if (!isn(n) || n < 2 || !isn(s) || s <= 0 || !isn(d) || !Z.a[a]) return null; const nc = d / (s * Math.sqrt(2 / n)); return Phi(nc - Z.a[a]) + Phi(-nc - Z.a[a]); }
+  return { nraw, nreq, power, Phi, Z };
+})();
+/*ENDCALC*/
+const $ = (i) => document.getElementById(i);
+function calc() {
+  const s = parseFloat($('s').value), d = parseFloat($('d').value), a = $('a').value, p = $('p').value, n = parseFloat($('n').value);
+  const nr = CALC.nreq(s, d, a, p), pw = CALC.power(n, s, d, a);
+  $('k').innerHTML = (nr === null ? '<div class="kpi flag">Entradas no válidas</div>' : '<div class="kpi"><b>' + nr + '</b>n por grupo (total ' + 2 * nr + ')</div>') + (pw === null ? '' : '<div class="kpi"><b>' + (pw * 100).toFixed(1) + ' %</b>potencia con n = ' + n + '</div>') + (nr !== null && pw !== null && n < nr ? '<div class="kpi flag">n por debajo del necesario</div>' : '');
+  const svg = $('ch'); let o = '<rect width="860" height="300" fill="#fff"/>';
+  if (nr !== null) {
+    const W = 760, H = 220, X0 = 60, Y0 = 20, ds = []; for (let i = 0; i <= 40; i++) ds.push(Math.abs(d) * (0.4 + i * 0.04));
+    const ns = ds.map((x) => CALC.nraw(s, x, a, p)), mx = Math.max.apply(null, ns), dmin = ds[0], dmax = ds[40];
+    const px = (x) => X0 + (x - dmin) / (dmax - dmin) * W, py = (v) => Y0 + H - v / mx * H;
+    o += '<line x1="' + X0 + '" y1="' + (Y0 + H) + '" x2="' + (X0 + W) + '" y2="' + (Y0 + H) + '" stroke="#999"/><line x1="' + X0 + '" y1="' + Y0 + '" x2="' + X0 + '" y2="' + (Y0 + H) + '" stroke="#999"/>';
+    o += '<polyline fill="none" stroke="#00857c" stroke-width="2" points="' + ds.map((x, i) => px(x).toFixed(1) + ',' + py(ns[i]).toFixed(1)).join(' ') + '"/>';
+    o += '<circle cx="' + px(Math.abs(d)).toFixed(1) + '" cy="' + py(CALC.nraw(s, d, a, p)).toFixed(1) + '" r="5" fill="#c98a00"/>';
+    o += '<text x="' + X0 + '" y="' + (Y0 + H + 18) + '">δ = ' + dmin.toFixed(2) + '</text><text x="' + (X0 + W - 60) + '" y="' + (Y0 + H + 18) + '">δ = ' + dmax.toFixed(2) + '</text><text x="4" y="' + (Y0 + 8) + '">n ≈ ' + Math.round(mx) + '</text><text x="4" y="' + (Y0 + H) + '">0</text><text x="' + X0 + '" y="' + (Y0 + H + 40) + '">Duplicar δ divide n por 4 / doubling δ divides n by 4. Punto = tu δ.</text>';
+  }
+  svg.innerHTML = o;
+}
+calc();
+</script></body></html>

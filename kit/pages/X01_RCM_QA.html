@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X01 · Preguntas y respuestas RCM</title>
+<style>
+*{box-sizing:border-box}body{font:14px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px}header h1{font-size:17px;margin:0}
+main{max-width:860px;margin:0 auto;padding:12px 18px 40px}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 0;font-size:12.5px}
+.q{background:#fff;border:1px solid #c9d1db;border-radius:6px;padding:12px 14px;margin:12px 0}.q h3{margin:0 0 8px;font-size:14px}
+.o{display:block;width:100%;text-align:left;background:#f6f8fa;border:1px solid #c9d1db;border-radius:4px;padding:7px 10px;margin:4px 0;font:inherit;cursor:pointer}
+.o.ok{background:#d9f2ee;border-color:#00857c}.o.bad{background:#fde3df;border-color:#c0392b}.o:disabled{cursor:default;color:#14213d}
+.ex{display:none;margin-top:8px;font-size:12.5px;color:#34445c;border-top:1px dashed #c9d1db;padding-top:6px}.q.done .ex{display:block}
+#sc{position:sticky;top:0;background:#0b1226;color:#fff;padding:6px 18px;font-weight:600}
+button.r{background:#00857c;color:#fff;border:0;padding:6px 12px;border-radius:4px;cursor:pointer;margin-left:12px}
+.src{font-size:11.5px;color:#5c6b80;margin-top:18px}
+@media print{@page{size:A4;margin:10mm}body{background:#fff}.q{break-inside:avoid}header{background:#fff;color:#000;border-bottom:1px solid #000}}</style></head><body>
+<header><h1>X01 · Preguntas y respuestas sobre RCM (ES / EN)</h1></header><div id="sc"></div>
+<main>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data: the pump and values used in the examples are invented. Questions follow the seven RCM steps as listed by Accendo Reliability's summary of SAE JA1011 (accendoreliability.com/sae-ja1011-standard, read 2 Oct 2026). The standard text itself was not read in this session, so this is a study aid, not a statement of what the standard says word for word. A secondary source, not a compliance tool.</div>
+<div id="qs"></div>
+<p class="src">Fuente leída / Source read: accendoreliability.com/sae-ja1011-standard (2 Oct 2026). El alcance de SAE JA1011 (criterios de evaluación de procesos RCM) está en la ficha de SAE (saemobilus.sae.org), vista solo como ficha.</p>
+</main>
+<script>
+var Q=[
+{q:'¿Cuál es el primer paso de un proceso RCM? / What is the first step of an RCM process?',o:['Elegir las tareas de mantenimiento','Definir el contexto operativo y las funciones con sus estándares de desempeño','Calcular la criticidad de todos los equipos','Cambiar el diseño'],a:1,e:'El orden importa: primero contexto operativo y funciones (con el estándar de desempeño deseado). Sin saber qué debe hacer el activo, no se puede decir qué es un fallo.'},
+{q:'¿Qué paso responde "cómo puede dejar el activo de cumplir su función"? / Which step answers "how can the asset fail to fulfil its function"?',o:['Modos de fallo','Fallos funcionales','Efectos del fallo','Intervalos de tarea'],a:1,e:'Fallos funcionales: la pérdida de la función. Ejemplo ficticio: una bomba cuya función es "dar 20 m3/h" tiene el fallo funcional "no bombea" y otro "bombea menos de 20 m3/h".'},
+{q:'¿Qué es un modo de fallo en este esquema? / What is a failure mode here?',o:['La consecuencia económica','La causa de un fallo funcional','La tarea que lo evita','El estándar de desempeño'],a:1,e:'Cada fallo funcional tiene causas: los modos de fallo. Ejemplo ficticio: "rodete desgastado" es un modo de fallo del fallo funcional "bombea menos de 20 m3/h".'},
+{q:'¿Qué describen los efectos del fallo? / What do failure effects describe?',o:['Lo que ocurre cuando se produce cada fallo','Cuánto cuesta la reparación','Quién es responsable','La frecuencia de inspección'],a:0,e:'Efectos: qué pasa cuando ocurre cada fallo (qué se observa, qué se para, qué riesgo hay). Las consecuencias se clasifican en el paso siguiente.'},
+{q:'¿Qué se hace en el paso "consecuencias"? / What happens in the "consequences" step?',o:['Se clasifican las consecuencias de cada fallo','Se compra repuesto','Se cierra el análisis','Se miden horas de parada'],a:0,e:'Se clasifican las consecuencias del fallo. Según la fuente leída, esa clasificación decide después qué estrategia tiene sentido. Las categorías concretas no las he leído aquí, así que no las listo.'},
+{q:'¿Qué decide el paso de tareas e intervalos? / What does the tasks-and-intervals step decide?',o:['Qué hacer para predecir o prevenir cada fallo, y cada cuánto','Qué proveedor contratar','El presupuesto anual','La plantilla de turnos'],a:0,e:'Tareas para predecir o prevenir cada fallo, con su intervalo. Es el paso 6 de 7.'},
+{q:'¿Para qué sirve el último paso? / What is the last step for?',o:['Decidir si otras estrategias de gestión del fallo son más efectivas (cambios únicos)','Archivar el informe','Pedir la certificación','Repetir el primer paso'],a:0,e:'Paso 7: considerar otras estrategias, como cambios únicos (por ejemplo rediseño), cuando son más efectivas que una tarea repetida.'},
+{q:'¿Se puede cambiar el orden de los siete pasos? / Can the order of the seven steps change?',o:['Sí, se hacen en el orden que convenga','No: según la fuente, para reconocerse como RCM debe seguir los siete pasos en el orden dado','Solo el 3 y el 4','Solo si hay poco tiempo'],a:1,e:'La fuente leída dice que un proceso solo se reconoce como RCM si sigue los siete pasos en el orden mostrado. Verifícalo en el texto de la norma antes de citarlo formalmente.'}];
+var score=0,done=0,box=document.getElementById('qs'),sc=document.getElementById('sc');
+function upd(){sc.innerHTML='Aciertos '+score+' / '+Q.length+' (respondidas '+done+')<button class="r" onclick="location.reload()">Reiniciar</button>'}
+Q.forEach(function(x,i){var d=document.createElement('div');d.className='q';d.innerHTML='<h3>'+(i+1)+'. '+x.q+'</h3>';var bs=[];x.o.forEach(function(t,j){var b=document.createElement('button');b.className='o';b.textContent=t;b.onclick=function(){bs.forEach(function(k,m){k.disabled=true;if(m===x.a)k.classList.add('ok')});if(j!==x.a)b.classList.add('bad');d.classList.add('done');done++;if(j===x.a)score++;upd()};bs.push(b);d.appendChild(b)});var e=document.createElement('div');e.className='ex';e.textContent=x.e;d.appendChild(e);box.appendChild(d)});
+upd();
+</script></body></html>

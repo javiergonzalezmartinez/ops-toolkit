@@ -21,8 +21,9 @@ Pequeñas fórmulas legibles para números de planta: **coste hora** y **OEE**. 
 | `oee_shifts_example.csv` | Example shift log (3 made-up shifts) |
 | `docs/formulas.md` | Every formula with a worked example you can check by hand |
 | `docs/index.html` | Static bilingual (EN/ES) calculator page using the same formulas |
-| `docs/pack/` | 91 standalone calculator pages (one per tool) plus the index, served with the site |
-| `test_pack.py` | Checks the pack: index lists every page, links resolve, no external requests |
+| `docs/pack/` | 91 standalone calculator pages (one per tool) plus the index, served with the site. Generated: edit `kit/` instead |
+| `kit/` | Source of the pages: formulas, catalogue, shared look and behaviour, and `build.py` ([how it works](kit/README.md)) |
+| `test_pack.py` | Checks the pack: index lists every page, links resolve, no external requests, formulas untouched by the build |
 | `.github/workflows/ci.yml` | Tests on Python 3.9 and 3.12, plus a CLI smoke test |
 
 ## Hourly cost / Coste hora
@@ -70,7 +71,7 @@ Use a measured ideal rate (time a good cycle with a stopwatch), not the catalogu
 
 **Índice / Index:** <https://javiergonzalezmartinez.github.io/ops-toolkit/pack/00_Indice.html>
 
-One self-contained HTML page per tool: no dependencies, no network, bilingual (ES/EN), editable example data, CSV/JSON export and print. Each page carries its own CSS and JavaScript, and a Content-Security-Policy blocks every external request.
+One self-contained HTML page per tool: no dependencies, no network, bilingual (ES/EN). Move a slider and the chart answers. Save named cases and compare them, send a link that carries the data, apply a client's name, colour and logo, present full screen, embed it, or export a 16:9 PNG, an SVG, a CSV or the case file. Each page carries its own CSS and JavaScript, and a Content-Security-Policy blocks every external request.
 
 - **Strategy and capability:** SIRI, capacity, use cases, business case, Industry 5.0.
 - **Operations:** OEE and losses, VSM, capacity, KPIs, PFMEA, SPC/MSA, criticality, competences.

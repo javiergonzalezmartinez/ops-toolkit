@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X03 · Fiabilidad y mantenimiento</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td:first-child input{min-width:170px}td input{width:100%;font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px}td.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+@media print{header button{display:none}body{background:#fff}}
+</style></head><body>
+<header><h1>X03 · Fiabilidad y mantenimiento (ES / EN)</h1><button onclick="loadEx()">Cargar ejemplo / Load example</button><button onclick="addRow()">Añadir equipo / Add asset</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data: the equipment, hours, failures and spare quantities below are invented (no real plant or asset). Edit the cells; everything is calculated in this page, nothing is sent anywhere. Reliability results from a handful of failures are very uncertain: see the note under the table.</div>
+<main>
+<div class="card"><h2>Equipos del periodo / Assets in the period</h2>
+<table id="t"><thead><tr><th>Equipo / Asset</th><th>Horas en marcha / Run hours</th><th>Fallos / Failures</th><th>Horas de reparación (total) / Repair hours</th><th>PM programados / PM scheduled</th><th>PM hechos a tiempo / PM on time</th><th>Repuesto crítico: stock / Critical spare: stock</th><th>Mínimo / Minimum</th><th>MTBF h</th><th>MTTR h</th><th>Disponibilidad / Availability</th><th>PM cumpl.</th><th>Repuesto / Spare</th></tr></thead><tbody></tbody></table>
+<p class="src">Fórmulas / Formulas: MTBF = horas en marcha / nº de fallos (Wikipedia "Mean time between failures", leída 2 oct 2026); MTTR = tiempo total de reparación correctiva / nº de reparaciones (Wikipedia "Mean time to repair", leída 2 oct 2026; no incluye esperas administrativas o logísticas); disponibilidad = MTBF/(MTBF+MTTR) (Wikipedia "Availability", leída 2 oct 2026). Cumplimiento de PM = PM hechos a tiempo / PM programados y la alerta de repuesto (stock por debajo del mínimo) son definiciones de esta herramienta, sin fuente externa. Sin fallos: el MTBF no se calcula (n/d), no se inventa un valor. / MTBF = run hours / failures; MTTR = total corrective repair time / repairs; availability = MTBF/(MTBF+MTTR). PM compliance and the spare alert are this tool's own definitions. With zero failures MTBF is shown as n/a.</p></div>
+<div class="card"><h2>Resumen / Summary</h2><div class="kpis" id="k"></div></div>
+<div class="card"><h2>Horas de parada por equipo (Pareto) y disponibilidad / Downtime hours by asset (Pareto) and availability</h2><svg id="ch" width="860" height="260" font-size="11"></svg></div>
+<div class="note">Límites / Limits: periodo corto y pocos fallos dan MTBF y MTTR muy inciertos (con 1-2 fallos casi no significan nada). Se usan medias simples, sin distribución de fallos, sin tendencia ni tiempo de espera de repuestos, sin coste. / Few failures give very uncertain MTBF/MTTR; simple means only, no failure distribution, trend, spare lead time or cost.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  function num(x) { const v = Number(x); return isFinite(v) ? v : 0; }
+  function asset(a) {
+    const run = num(a.run), f = Math.max(0, Math.floor(num(a.fail))), rep = num(a.repair);
+    const mtbf = f > 0 ? run / f : null;
+    const mttr = f > 0 ? rep / f : null;
+    const avail = f > 0 ? (run + rep > 0 ? run / (run + rep) : null) : (run > 0 ? 1 : null);
+    const pmS = Math.max(0, Math.floor(num(a.pmS))), pmD = Math.max(0, Math.floor(num(a.pmD)));
+    const pm = pmS > 0 ? Math.min(pmD, pmS) / pmS : null;
+    const spareLow = num(a.stock) < num(a.min);
+    return { name: a.name, run: run, fail: f, repair: rep, mtbf: mtbf, mttr: mttr, avail: avail, pm: pm, spareLow: spareLow };
+  }
+  function summary(list) {
+    const rs = list.map(asset);
+    const run = rs.reduce((s, r) => s + r.run, 0), f = rs.reduce((s, r) => s + r.fail, 0), rep = rs.reduce((s, r) => s + r.repair, 0);
+    const pmS = list.reduce((s, a) => s + Math.max(0, Math.floor(num(a.pmS))), 0);
+    const pmD = list.reduce((s, a) => s + Math.min(Math.max(0, Math.floor(num(a.pmD))), Math.max(0, Math.floor(num(a.pmS)))), 0);
+    const pareto = rs.map((r) => ({ name: r.name, hours: r.repair })).sort((a, b) => b.hours - a.hours);
+    let cum = 0; const tot = pareto.reduce((s, p) => s + p.hours, 0);
+    pareto.forEach((p) => { cum += p.hours; p.cum = tot > 0 ? cum / tot : 0; });
+    return { assets: rs, mtbf: f > 0 ? run / f : null, mttr: f > 0 ? rep / f : null, avail: f > 0 ? (run + rep > 0 ? run / (run + rep) : null) : (run > 0 ? 1 : null), pm: pmS > 0 ? pmD / pmS : null, spareLow: rs.filter((r) => r.spareLow).length, failures: f, pareto: pareto };
+  }
+  return { asset: asset, summary: summary };
+})();
+/*ENDCALC*/
+const COLS = ['name', 'run', 'fail', 'repair', 'pmS', 'pmD', 'stock', 'min'];
+const EX = [
+  ['Compresora A (ejemplo)', 700, 4, 22, 6, 5, 2, 1],
+  ['Recubridora B (ejemplo)', 700, 2, 30, 4, 4, 0, 1],
+  ['Envasadora C (ejemplo)', 650, 7, 14, 8, 5, 3, 2],
+  ['Montacargas D (ejemplo)', 720, 0, 0, 3, 3, 1, 1],
+  ['Granuladora E (ejemplo)', 480, 1, 9, 4, 2, 1, 2]
+];
+function fmt(v, d) { return v === null || v === undefined ? 'n/d' : v.toFixed(d); }
+function pct(v) { return v === null ? 'n/d' : (v * 100).toFixed(1) + '%'; }
+function addRow(v) {
+  const tb = document.querySelector('#t tbody'), tr = document.createElement('tr');
+  v = v || ['Equipo nuevo', 0, 0, 0, 0, 0, 0, 0];
+  COLS.forEach((c, i) => { const td = document.createElement('td'), inp = document.createElement('input'); inp.value = v[i]; if (i) inp.type = 'number'; inp.min = 0; inp.oninput = calc; td.appendChild(inp); tr.appendChild(td); });
+  for (let i = 0; i < 5; i++) { const td = document.createElement('td'); td.className = 'r'; tr.appendChild(td); }
+  tb.appendChild(tr); calc();
+}
+function loadEx() { document.querySelector('#t tbody').innerHTML = ''; EX.forEach(addRow); }
+function rows() { return Array.from(document.querySelectorAll('#t tbody tr')).map((tr) => { const o = {}; COLS.forEach((c, i) => { o[c] = tr.children[i].firstChild.value; }); return o; }); }
+function calc() {
+  const rs = rows(), S = CALC.summary(rs), trs = document.querySelectorAll('#t tbody tr');
+  S.assets.forEach((a, i) => {
+    const t = trs[i].children;
+    t[8].textContent = fmt(a.mtbf, 0); t[9].textContent = fmt(a.mttr, 1); t[10].textContent = pct(a.avail); t[11].textContent = pct(a.pm);
+    t[12].textContent = a.spareLow ? 'BAJO / LOW' : 'ok'; t[12].className = 'r ' + (a.spareLow ? 'flag' : 'ok');
+  });
+  document.getElementById('k').innerHTML = [['MTBF (conjunto)', fmt(S.mtbf, 0) + ' h'], ['MTTR (conjunto)', fmt(S.mttr, 1) + ' h'], ['Disponibilidad', pct(S.avail)], ['Cumplimiento PM', pct(S.pm)], ['Fallos en el periodo', S.failures], ['Repuestos bajo mínimo', S.spareLow]].map((k) => '<div class="kpi">' + k[0] + '<b>' + k[1] + '</b></div>').join('');
+  chart(S);
+}
+function chart(S) {
+  const svg = document.getElementById('ch'), W = 860, H = 260, L = 50, B = 70, n = S.pareto.length || 1, bw = (W - L - 60) / n;
+  const max = Math.max.apply(null, S.pareto.map((p) => p.hours).concat([1]));
+  let s = '<text x="4" y="12" fill="#5c6b80">horas de reparación / repair hours (0..' + max.toFixed(0) + ') · línea: acumulado / cumulative</text>';
+  const av = {}; S.assets.forEach((a) => { av[a.name] = a.avail; });
+  let pts = [];
+  S.pareto.forEach((p, i) => {
+    const h = (H - B - 20) * p.hours / max, x = L + i * bw + 6, y = H - B - h, nm = String(p.name).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    s += '<rect x="' + x + '" y="' + y + '" width="' + (bw - 12) + '" height="' + h + '" fill="#c98a00"/>';
+    s += '<text x="' + (x + (bw - 12) / 2) + '" y="' + (H - B + 14) + '" text-anchor="middle" font-size="10">' + nm.slice(0, 18) + '</text>';
+    s += '<text x="' + (x + (bw - 12) / 2) + '" y="' + (H - B + 28) + '" text-anchor="middle" fill="#00857c" font-size="10">disp. ' + pct(av[p.name]) + '</text>';
+    pts.push((x + (bw - 12) / 2).toFixed(1) + ',' + (H - B - (H - B - 20) * p.cum).toFixed(1));
+  });
+  s += '<polyline points="' + pts.join(' ') + '" fill="none" stroke="#14213d" stroke-width="2"/>';
+  svg.innerHTML = s;
+}
+loadEx();
+</script></body></html>

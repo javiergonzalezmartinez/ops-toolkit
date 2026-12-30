@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X21 · Cola G/G/1: fórmula de Kingman</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td:first-child input{min-width:170px}td input{width:100%;font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px}td.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+@media print{header button{display:none}body{background:#fff}}
+td:first-child input{min-width:80px}.row{display:flex;gap:14px;flex-wrap:wrap}.row label{display:flex;flex-direction:column;font-size:11px;color:#5c6b80}.row input{font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px;width:130px}select{font:inherit}td input[type=date]{min-width:125px}
+.m td{text-align:center;padding:6px;border:1px solid #fff;font-weight:600}.m th{text-align:center}select{margin-left:8px}</style></head><body>
+<header><h1>X21 · Espera en cola G/G/1: fórmula de Kingman (ES / EN)</h1><button onclick="loadEx()">Cargar ejemplo / Load example</button><button onclick="addRow()">Añadir estación / Add station</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data: stations, arrival rates, service times and variabilities are invented. Everything is calculated in this page and nothing is sent anywhere. Kingman's formula is an approximation, best when utilization is high.</div>
+<main>
+<div class="card"><h2>Estaciones de una sola máquina / Single-server stations</h2>
+<table id="t"><thead><tr><th>Estación / Station</th><th>Llegadas λ (uds/h) / Arrivals</th><th>Tiempo de servicio τ (min) / Service time</th><th>CV de llegadas c<sub>a</sub> / Arrival CV</th><th>CV del servicio c<sub>s</sub> / Service CV</th><th>Utilización ρ = λτ</th><th>Espera en cola Wq (min)</th><th>Wq con c<sub>a</sub>=c<sub>s</sub>=1 (M/M/1)</th><th>Cola media Lq = λ·Wq</th><th>Aviso / Flag</th></tr></thead><tbody></tbody></table>
+<p class="src">Método: fórmula de Kingman o ecuación VUT (Wikipedia "Kingman's formula", leída 2 oct 2026: aproximación de la espera media en una cola G/G/1 como producto de utilización, variabilidad y tiempo de servicio). E(Wq) ≈ (ρ/(1-ρ)) · ((c_a² + c_s²)/2) · τ, con ρ = λτ y c los coeficientes de variación (desviación típica entre media). Cola media por la ley de Little: Lq = λ·Wq (Wikipedia "Little's law"). Con c_a = c_s = 1 da la espera exacta de M/M/1, ρ/(1-ρ)·τ. Para λ en uds/h y τ en minutos, ρ = λ·τ/60. Comprobación propia hecha fuera de esta página (recursión de Lindley, tiempos gamma con esos CV, 400.000 trabajos, 3 semillas) con los 4 ejemplos: Kingman 10,3 / 42,3 / 131,0 / 9,1 min frente a simulación 8,7-8,9 / 41,8-43,0 / 130,8-139,7 / 8,7 min; es decir, con variabilidad baja Kingman sobreestima en torno a un 15 %, en M/M/1 coincide y con variabilidad alta queda dentro del ruido de la simulación (una comprobación puntual, no una validación general). / VUT equation; Little's law for queue length.</p></div>
+<div class="card"><h2>Resumen / Summary</h2><div class="kpis" id="k"></div></div>
+<div class="card"><h2>Espera frente a utilización / Wait vs utilization <select id="sel" onchange="calc()"></select></h2><svg id="ch" width="860" height="340" font-size="11"></svg></div>
+<div class="note">Límites / Limits: aproximación (no exacta salvo M/M/1) y menos precisa con utilización baja o variabilidad muy asimétrica; una máquina, sin averías explícitas, sin prioridades ni lotes, llegadas independientes del estado; la variabilidad de servicio debe incluir paradas si quieres que cuenten. / Approximation; single server; no breakdowns, priorities or batching.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  const fin = (x) => typeof x === 'number' && isFinite(x);
+  function wq(rho, ca, cs, tau) { return (rho / (1 - rho)) * ((ca * ca + cs * cs) / 2) * tau; }
+  function item(c) {
+    const o = { valid: false, rho: null, wq: null, wqMM1: null, lq: null, flag: '' };
+    if (![c.lam, c.tau, c.ca, c.cs].every(fin) || !(c.lam > 0) || !(c.tau > 0) || c.ca < 0 || c.cs < 0) return o;
+    o.valid = true; o.rho = c.lam * c.tau / 60;
+    if (o.rho >= 1) { o.flag = 'ρ ≥ 1: la cola crece sin límite'; return o; }
+    o.wq = wq(o.rho, c.ca, c.cs, c.tau); o.wqMM1 = wq(o.rho, 1, 1, c.tau); o.lq = c.lam / 60 * o.wq;
+    if (o.rho < 0.5) o.flag = 'ρ baja: Kingman menos preciso'; else if (o.rho > 0.9) o.flag = 'ρ > 90 %: muy sensible';
+    return o;
+  }
+  function summary(cs) {
+    const R = cs.map((c) => Object.assign({ c: c }, item(c))), V = R.filter((x) => x.valid), S = V.filter((x) => x.wq !== null);
+    const worst = S.slice().sort((a, b) => b.wq - a.wq || (a.c.name < b.c.name ? -1 : 1))[0];
+    return { rows: R, invalid: R.length - V.length, unstable: V.length - S.length, worst: worst ? worst.c.name : null, lqTotal: S.reduce((s, x) => s + x.lq, 0) };
+  }
+  return { wq: wq, item: item, summary: summary };
+})();
+/*ENDCALC*/
+const EX = [['Mezcladora (ficticia)', 5, 10, 0.5, 0.4], ['Compresora (ficticia)', 8, 6.5, 1, 1], ['Envasadora (ficticia)', 6, 8.5, 1.2, 2], ['Inspección (ficticia)', 10, 5, 0.8, 0.3]];
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+function addRow(v) { v = v || ['Nueva estación', 5, 8, 1, 1]; const tr = document.createElement('tr');
+  v.forEach((x, i) => { const td = document.createElement('td'), e = document.createElement('input'); if (i > 0) { e.type = 'number'; e.min = 0; e.step = 'any'; } e.value = x; e.oninput = calc; td.appendChild(e); tr.appendChild(td); });
+  for (let i = 0; i < 5; i++) { const td = document.createElement('td'); td.className = 'r'; tr.appendChild(td); } document.querySelector('#t tbody').appendChild(tr); calc(); }
+function loadEx() { document.querySelector('#t tbody').innerHTML = ''; EX.forEach(addRow); }
+const f1 = (x) => x.toLocaleString('es-ES', { maximumFractionDigits: 1 }), f2 = (x) => x.toLocaleString('es-ES', { maximumFractionDigits: 2 });
+function calc() {
+  const trs = Array.from(document.querySelectorAll('#t tbody tr')), sel = document.getElementById('sel'), keep = sel.selectedIndex < 0 ? 0 : sel.selectedIndex;
+  const cs = trs.map((tr) => { const c = tr.children, n = (i) => c[i].firstChild.value === '' ? NaN : +c[i].firstChild.value; return { name: c[0].firstChild.value, lam: n(1), tau: n(2), ca: n(3), cs: n(4) }; });
+  const S = CALC.summary(cs);
+  S.rows.forEach((x, i) => { const t = trs[i].children; t[5].textContent = x.valid ? (100 * x.rho).toFixed(1) + ' %' : 'inválido'; t[6].textContent = x.wq !== null ? f1(x.wq) : ''; t[7].textContent = x.wqMM1 !== null ? f1(x.wqMM1) : ''; t[8].textContent = x.lq !== null ? f2(x.lq) : ''; t[9].textContent = x.flag; t[9].className = 'r flag'; });
+  sel.innerHTML = cs.map((c, i) => '<option value="' + i + '">' + esc(c.name) + '</option>').join(''); sel.selectedIndex = Math.min(keep, cs.length - 1);
+  document.getElementById('k').innerHTML = [['Estaciones', cs.length], ['Con ρ ≥ 1', S.unstable], ['Mayor espera', S.worst === null ? 'n/d' : S.worst], ['Cola media total (uds)', f2(S.lqTotal)], ['Inválidas', S.invalid]].map((a) => '<div class="kpi">' + a[0] + '<b>' + esc(a[1]) + '</b></div>').join('');
+  const x = S.rows[sel.selectedIndex], svg = document.getElementById('ch'); if (!x || !x.valid) { svg.innerHTML = ''; return; }
+  const W = 860, H = 340, L = 60, B = 36, T = 14, R = 20, tau = x.c.tau, ymax = 20 * tau, X = (r) => L + r / 0.98 * (W - L - R), Y = (v) => T + (1 - Math.min(v, ymax) / ymax) * (H - T - B);
+  let s = ''; for (let i = 0; i <= 4; i++) { const v = ymax * i / 4; s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" stroke="#dde3ea"/><text x="' + (L - 6) + '" y="' + (Y(v) + 4) + '" text-anchor="end">' + f1(v) + ' min</text>'; }
+  for (let i = 0; i <= 7; i++) { const r = 0.98 * i / 7; s += '<text x="' + X(r) + '" y="' + (H - B + 16) + '" text-anchor="middle">' + Math.round(r * 100) + ' %</text>'; }
+  const curve = (ca, cs2, col, dash, lab, k) => { let d = ''; for (let i = 1; i <= 98; i++) { const r = i / 100; d += (i > 1 ? 'L' : 'M') + X(r).toFixed(1) + ' ' + Y(CALC.wq(r, ca, cs2, tau)).toFixed(1); } return '<path d="' + d + '" fill="none" stroke="' + col + '" stroke-width="2"' + (dash ? ' stroke-dasharray="5 4"' : '') + '/><text x="' + (W - R - 4) + '" y="' + (T + 10 + 14 * k) + '" text-anchor="end" fill="' + col + '">' + lab + '</text>'; };
+  s += curve(x.c.ca, x.c.cs, '#14213d', 0, 'esta estación (c_a=' + x.c.ca + ', c_s=' + x.c.cs + ')', 0) + curve(1, 1, '#c98a00', 1, 'M/M/1 (c_a=c_s=1)', 1) + curve(0, 0, '#00857c', 1, 'sin variabilidad (c_a=c_s=0)', 2);
+  if (x.wq !== null) s += '<circle cx="' + X(x.rho) + '" cy="' + Y(x.wq) + '" r="5" fill="#8a1f11"/>';
+  svg.innerHTML = s;
+}
+loadEx();
+</script></body></html>

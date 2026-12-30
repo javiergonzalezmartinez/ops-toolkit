@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X13 · Casos de uso: valor / esfuerzo</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td:first-child input{min-width:170px}td input{width:100%;font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px}td.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+@media print{header button{display:none}body{background:#fff}}
+td:first-child input{min-width:80px}.row{display:flex;gap:14px;flex-wrap:wrap}.row label{display:flex;flex-direction:column;font-size:11px;color:#5c6b80}.row input{font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px;width:130px}select{font:inherit}td input[type=date]{min-width:125px}
+.m td{text-align:center;padding:6px;border:1px solid #fff;font-weight:600}.m th{text-align:center}</style></head><body>
+<header><h1>X13 · Casos de uso: valor / esfuerzo (ES / EN)</h1><button onclick="loadEx()">Cargar ejemplo / Load example</button><button onclick="addRow()">Añadir caso / Add use case</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data: the use cases and their 1-5 ratings are invented (no real project, plant or saving). Edit the cells; everything is calculated in this page and nothing is sent anywhere. The ratings are opinions, not measured values, and the page produces no money or ROI figures.</div>
+<main>
+<div class="card"><h2>Corte / Cut-off</h2><div class="row"><label>Valor "alto" desde / High value from<input id="cv" type="number" value="3" min="1" max="5"></label><label>Esfuerzo "bajo" hasta / Low effort up to<input id="ce" type="number" value="3" min="1" max="5"></label><label>Datos "listos" desde / Data ready from<input id="cd" type="number" value="3" min="1" max="5"></label></div></div>
+<div class="card"><h2>Casos de uso / Use cases</h2>
+<table id="t"><thead><tr><th>Caso / Use case</th><th>Valor 1-5 / Value</th><th>Esfuerzo 1-5 / Effort</th><th>Datos disponibles 1-5 / Data readiness</th><th>Valor / esfuerzo</th><th>Cuadrante / Quadrant</th><th>Aviso / Flag</th><th>Orden / Rank</th></tr></thead><tbody></tbody></table>
+<p class="src">Método: matriz de decisión (Wikipedia "Decision matrix", leída 2 oct 2026: valorar alternativas contra criterios y compararlas de forma sistemática) y puntuación simple de criterios (Wikipedia "Weighted sum model"). Aquí solo hay tres criterios con escala 1-5 puestos por ti; la razón valor/esfuerzo, los cuadrantes (ya / planificar / si sobra tiempo / descartar), el aviso de datos y el orden son definiciones PROPIAS de esta herramienta. Una escala 1-5 es ordinal: sirve para ordenar la conversación, no para sumar euros. / Own quadrants and ranking; ordinal scales.</p></div>
+<div class="card"><h2>Resumen / Summary</h2><div class="kpis" id="k"></div></div>
+<div class="card"><h2>Valor frente a esfuerzo / Value vs effort</h2><svg id="ch" width="860" height="330" font-size="11"></svg></div>
+<div class="note">Límites / Limits: sin euros, horas ni ROI (no hay datos reales); las valoraciones son subjetivas y cambian el resultado; no considera dependencias entre casos ni riesgos. / No money, hours or ROI figures; no dependencies between cases.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  const ok = (v) => typeof v === 'number' && isFinite(v) && v >= 1 && v <= 5 && Math.floor(v) === v;
+  function quad(v, e, cv, ce) { return v >= cv ? (e <= ce ? 'ya' : 'planificar') : (e <= ce ? 'si sobra tiempo' : 'descartar'); }
+  function item(c, cut) {
+    const o = { valid: false, ratio: null, quad: null, flag: '' };
+    if (!ok(c.v) || !ok(c.e) || !ok(c.d)) return o;
+    o.valid = true; o.ratio = c.v / c.e; o.quad = quad(c.v, c.e, cut.cv, cut.ce); if (c.d < cut.cd) o.flag = 'faltan datos'; return o;
+  }
+  function summary(cs, cut) {
+    const R = cs.map((c) => Object.assign({ c: c }, item(c, cut))), V = R.filter((x) => x.valid);
+    const order = V.slice().sort((a, b) => b.ratio - a.ratio || b.c.v - a.c.v || (a.c.name < b.c.name ? -1 : a.c.name > b.c.name ? 1 : 0));
+    order.forEach((x, i) => x.rank = i + 1);
+    const cnt = { 'ya': 0, 'planificar': 0, 'si sobra tiempo': 0, 'descartar': 0 }; V.forEach((x) => cnt[x.quad]++);
+    return { rows: R, order: order, counts: cnt, invalid: R.length - V.length, noData: V.filter((x) => x.flag).length, readyNow: V.filter((x) => x.quad === 'ya' && !x.flag).length, top: order.length ? order[0].c.name : null };
+  }
+  return { ok: ok, quad: quad, item: item, summary: summary };
+})();
+/*ENDCALC*/
+const EX = [['Alerta de caducidad de materia prima', 4, 2, 4], ['Predicción de averías en envasadora', 5, 5, 2], ['Cuadro de OEE por turno', 4, 2, 3], ['Lectura automática de albaranes', 3, 4, 2], ['Informe semanal automático', 2, 1, 5], ['Gemelo digital completo de planta', 5, 5, 1], ['Seguimiento de desviaciones', 3, 2, 4]];
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+function addRow(v) { v = v || ['Nuevo caso', 3, 3, 3]; const tr = document.createElement('tr');
+  v.forEach((x, i) => { const td = document.createElement('td'), e = document.createElement('input'); if (i > 0) { e.type = 'number'; e.min = 1; e.max = 5; } e.value = x; e.oninput = calc; td.appendChild(e); tr.appendChild(td); });
+  for (let i = 0; i < 4; i++) { const td = document.createElement('td'); td.className = 'r'; tr.appendChild(td); } document.querySelector('#t tbody').appendChild(tr); calc(); }
+function loadEx() { document.querySelector('#t tbody').innerHTML = ''; EX.forEach(addRow); }
+const QC = { 'ya': '#00857c', 'planificar': '#c98a00', 'si sobra tiempo': '#5c6b80', 'descartar': '#8a1f11' };
+function calc() {
+  const g = (i) => +document.getElementById(i).value, cut = { cv: g('cv'), ce: g('ce'), cd: g('cd') }, trs = Array.from(document.querySelectorAll('#t tbody tr')), n = (c, i) => c[i].firstChild.value === '' ? NaN : +c[i].firstChild.value;
+  const cs = trs.map((tr) => { const c = tr.children; return { name: c[0].firstChild.value, v: n(c, 1), e: n(c, 2), d: n(c, 3) }; });
+  const S = CALC.summary(cs, cut);
+  S.rows.forEach((x, i) => { const t = trs[i].children; t[4].textContent = x.valid ? x.ratio.toFixed(2) : 'inválido'; t[5].textContent = x.valid ? x.quad : ''; t[5].style.color = x.valid ? QC[x.quad] : ''; t[6].textContent = x.flag; t[6].className = 'r flag'; t[7].textContent = x.valid ? x.rank : ''; });
+  document.getElementById('k').innerHTML = [['Casos', cs.length], ['Ya', S.counts['ya']], ['Planificar', S.counts['planificar']], ['Si sobra tiempo', S.counts['si sobra tiempo']], ['Descartar', S.counts['descartar']], ['"Ya" con datos listos', S.readyNow], ['Con faltan datos', S.noData], ['Primero por razón valor/esfuerzo', S.top === null ? 'n/d' : S.top], ['Inválidos', S.invalid]].map((a) => '<div class="kpi">' + a[0] + '<b>' + esc(a[1]) + '</b></div>').join('');
+  const X = (e) => 60 + (e - 1) * 170, Y = (v) => 290 - (v - 1) * 62; let s = '';
+  s += '<rect x="' + X(1) + '" y="' + Y(5) + '" width="' + (X(cut.ce + 0.5) - X(1)) + '" height="' + (Y(cut.cv - 0.5) - Y(5)) + '" fill="#e3f4ee"/>';
+  for (let i = 1; i <= 5; i++) { s += '<text x="' + X(i) + '" y="312" text-anchor="middle">' + i + '</text><text x="40" y="' + (Y(i) + 4) + '" text-anchor="end">' + i + '</text>'; }
+  s += '<text x="430" y="326" text-anchor="middle" fill="#5c6b80">esfuerzo / effort</text><text x="12" y="150" fill="#5c6b80" transform="rotate(-90 12 150)">valor / value</text>';
+  const seen = {}; S.rows.forEach((x) => { if (!x.valid) return; const k = x.c.e + '|' + x.c.v, j = seen[k] = (seen[k] || 0) + 1, dx = X(x.c.e) + (j - 1) * 14, dy = Y(x.c.v) + (j - 1) * 14; s += '<circle cx="' + dx + '" cy="' + dy + '" r="9" fill="' + QC[x.quad] + '" stroke="' + (x.flag ? '#000' : '#fff') + '"/><text x="' + dx + '" y="' + (dy + 4) + '" text-anchor="middle" fill="#fff" font-size="10">' + x.rank + '</text>'; });
+  document.getElementById('ch').innerHTML = s + '<text x="64" y="14" fill="#5c6b80">número = orden; borde negro = faltan datos; zona verde = valor alto y esfuerzo bajo</text>';
+}
+['cv', 'ce', 'cd'].forEach((i) => document.getElementById(i).oninput = calc);
+loadEx();
+</script></body></html>

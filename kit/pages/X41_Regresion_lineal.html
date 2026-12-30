@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X41 · Regresión lineal simple con intervalos</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td:first-child input{min-width:170px}td input{width:100%;font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px}td.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+@media print{header button{display:none}body{background:#fff}}
+td:first-child input{min-width:80px}.row{display:flex;gap:14px;flex-wrap:wrap}.row label{display:flex;flex-direction:column;font-size:11px;color:#5c6b80}.row input{font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px;width:130px}select{font:inherit}td input[type=date]{min-width:125px}
+.m td{text-align:center;padding:6px;border:1px solid #fff;font-weight:600}.m th{text-align:center}select{margin-left:8px}</style></head><body>
+<header><h1>X41 · Regresión lineal simple con intervalos de pendiente y ordenada (ES / EN)</h1><button onclick="calc()">Calcular / Calculate</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data (the pairs are invented). Calculated in this page, nothing is sent anywhere.</div>
+<main>
+<div class="card"><h2>Entradas / Inputs</h2>
+<div class="row"><label>Confianza % / Confidence %<input id="cf" value="95" oninput="calc()"></label></div>
+<p class="src">Un par «x, y» por línea. / One "x, y" pair per line.</p>
+<textarea id="dt" rows="9" style="width:100%;font:12px monospace" oninput="calc()">1.0, 2.1
+2.0, 2.9
+3.0, 4.2
+4.0, 4.8
+5.0, 6.3
+6.0, 6.1
+7.0, 8.2
+8.0, 8.4
+9.0, 9.9
+10.0, 9.7</textarea></div>
+<div class="card"><h2>Resultado / Result</h2><div class="kpis" id="kp"></div>
+<p class="src">Método (Wikipedia "Simple linear regression", leída 2 oct 2026): mínimos cuadrados; varianza estimada de la pendiente s²β = [Σε̂²/(n-2)] / Σ(x-x̄)², la de la ordenada s²α = s²β·(1/n)Σx², y t = (β̂-β)/sβ sigue una t de Student con n-2 grados de libertad; con ello la página construye el intervalo de β (β̂ ± t·sβ). Aplicar lo mismo a α, el p-valor frente a 0 y la desviación residual √(Σε̂²/(n-2)) son extensión mía. t con mi beta incompleta, comprobada contra scipy (linregress). Necesita n ≥ 3. / The alpha interval and p-value are my own extension.</p></div>
+<div class="card"><h2>Dispersión y recta / Scatter and line</h2><svg id="c1" width="860" height="300" font-size="11"></svg></div>
+<div class="note">Límites / Limits: supone relación lineal, errores independientes con varianza constante y aproximadamente normales; no extrapoles fuera del rango de x; el intervalo es de los coeficientes, no de una predicción individual. / Do not extrapolate; interval is for coefficients, not for a single prediction.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  const isn = (x) => typeof x === 'number' && isFinite(x);
+  function parse(t) { return String(t).split(/\n/).map((l) => l.trim()).filter((l) => l.length).map((l) => l.split(/[,;\t ]+/).map((v) => parseFloat(v.replace(',', '.')))); }
+  function lgam(x) { const c = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.1208650973866179e-2, -0.5395239384953e-5]; let y = x, t = x + 5.5; t -= (x + 0.5) * Math.log(t); let s = 1.000000000190015; for (let j = 0; j < 6; j++) s += c[j] / ++y; return -t + Math.log(2.5066282746310005 * s / x); }
+  function bcf(a, b, x) { const T = 1e-300; let qab = a + b, qap = a + 1, qam = a - 1, c = 1, d = 1 - qab * x / qap; if (Math.abs(d) < T) d = T; d = 1 / d; let h = d; for (let m = 1; m <= 500; m++) { const m2 = 2 * m; let aa = m * (b - m) * x / ((qam + m2) * (a + m2)); d = 1 + aa * d; if (Math.abs(d) < T) d = T; c = 1 + aa / c; if (Math.abs(c) < T) c = T; d = 1 / d; h *= d * c; aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2)); d = 1 + aa * d; if (Math.abs(d) < T) d = T; c = 1 + aa / c; if (Math.abs(c) < T) c = T; d = 1 / d; const del = d * c; h *= del; if (Math.abs(del - 1) < 1e-15) break; } return h; }
+  function ibeta(a, b, x) { if (x <= 0) return 0; if (x >= 1) return 1; const bt = Math.exp(lgam(a + b) - lgam(a) - lgam(b) + a * Math.log(x) + b * Math.log(1 - x)); return x < (a + 1) / (a + b + 2) ? bt * bcf(a, b, x) / a : 1 - bt * bcf(b, a, 1 - x) / b; }
+  function tcdf(t, v) { const x = v / (v + t * t), p = 0.5 * ibeta(v / 2, 0.5, x); return t > 0 ? 1 - p : p; }
+  function tq(p, v) { if (!(p > 0 && p < 1)) return null; let lo = -1, hi = 1; while (tcdf(lo, v) > p) lo *= 2; while (tcdf(hi, v) < p) hi *= 2; for (let i = 0; i < 200; i++) { const m = (lo + hi) / 2; if (tcdf(m, v) < p) lo = m; else hi = m; } return (lo + hi) / 2; }
+  function reg(rows, conf) {
+    const o = { valid: false };
+    if (rows.length < 3 || rows.some((r) => r.length !== 2 || !isn(r[0]) || !isn(r[1])) || !(conf > 0 && conf < 100)) return o;
+    const n = rows.length, mx = rows.reduce((a, r) => a + r[0], 0) / n, my = rows.reduce((a, r) => a + r[1], 0) / n;
+    let sxx = 0, sxy = 0; rows.forEach((r) => { sxx += (r[0] - mx) * (r[0] - mx); sxy += (r[0] - mx) * (r[1] - my); });
+    if (!(sxx > 0)) return o;
+    const b = sxy / sxx, a = my - b * mx; let sse = 0; rows.forEach((r) => { const e = r[1] - (a + b * r[0]); sse += e * e; });
+    const s2 = sse / (n - 2), sb = Math.sqrt(s2 / sxx), sa = Math.sqrt(sb * sb * rows.reduce((q, r) => q + r[0] * r[0], 0) / n), tc = tq(1 - (1 - conf / 100) / 2, n - 2);
+    o.valid = true; o.n = n; o.b = b; o.a = a; o.se = Math.sqrt(s2); o.sb = sb; o.sa = sa; o.tcrit = tc; o.blo = b - tc * sb; o.bhi = b + tc * sb; o.alo = a - tc * sa; o.ahi = a + tc * sa; o.rows = rows;
+    if (sb > 0) { o.tb = b / sb; o.pb = 2 * (1 - tcdf(Math.abs(o.tb), n - 2)); } else { o.tb = null; o.pb = null; } return o;
+  }
+  return { parse, reg, tq, tcdf };
+})();
+/*ENDCALC*/
+const $ = (i) => document.getElementById(i);
+const f3 = (x) => x.toFixed(3).replace('.', ',');
+const fp = (x) => (x < 0.001 ? '< 0,001' : f3(x));
+function calc() {
+  const r = CALC.reg(CALC.parse($('dt').value), parseFloat($('cf').value.replace(',', '.')));
+  if (!r.valid) { $('kp').innerHTML = '<div class="kpi flag">Entradas no válidas (mínimo 3 pares «x, y»; x no constante; confianza entre 0 y 100)</div>'; $('c1').innerHTML = ''; return; }
+  $('kp').innerHTML = '<div class="kpi"><b>' + r.n + '</b>pares' + (r.n < 10 ? ' (pocos)' : '') + '</div><div class="kpi"><b>' + f3(r.b) + '</b>pendiente β (' + f3(r.blo) + ' a ' + f3(r.bhi) + ')</div><div class="kpi"><b>' + f3(r.a) + '</b>ordenada α (' + f3(r.alo) + ' a ' + f3(r.ahi) + ')</div><div class="kpi"><b>' + f3(r.se) + '</b>desviación residual (' + (r.n - 2) + ' g.l.)</div>' + (r.pb === null ? '<div class="kpi flag"><b>ajuste exacto</b>sin p-valor</div>' : '<div class="kpi"><b>p ' + (r.pb < 0.001 ? '' : '= ') + fp(r.pb) + '</b>pendiente = 0 (bilateral)</div>');
+  const xs = r.rows.map((q) => q[0]), ys = r.rows.map((q) => q[1]), x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys), X0 = 50, W = 760, Y0 = 15, H = 240, px = (v) => X0 + (v - x0) / (x1 - x0 || 1) * W, py = (v) => Y0 + H - (v - y0) / (y1 - y0 || 1) * H;
+  let o = '<rect width="860" height="300" fill="#fff"/><line x1="' + X0 + '" y1="' + (Y0 + H) + '" x2="' + (X0 + W) + '" y2="' + (Y0 + H) + '" stroke="#999"/><line x1="' + X0 + '" y1="' + Y0 + '" x2="' + X0 + '" y2="' + (Y0 + H) + '" stroke="#999"/>';
+  o += '<line x1="' + px(x0).toFixed(1) + '" y1="' + py(r.a + r.b * x0).toFixed(1) + '" x2="' + px(x1).toFixed(1) + '" y2="' + py(r.a + r.b * x1).toFixed(1) + '" stroke="#00857c" stroke-width="2"/>';
+  r.rows.forEach((q) => { o += '<circle cx="' + px(q[0]).toFixed(1) + '" cy="' + py(q[1]).toFixed(1) + '" r="4" fill="#14213d"/>'; });
+  o += '<text x="4" y="' + (Y0 + 8) + '">' + y1.toFixed(2) + '</text><text x="4" y="' + (Y0 + H) + '">' + y0.toFixed(2) + '</text><text x="' + X0 + '" y="' + (Y0 + H + 16) + '">' + x0.toFixed(2) + '</text><text x="' + (X0 + W - 30) + '" y="' + (Y0 + H + 16) + '">' + x1.toFixed(2) + '</text><text x="' + X0 + '" y="' + (Y0 + H + 34) + '" fill="#5c6b80">verde: recta de mínimos cuadrados</text>';
+  $('c1').innerHTML = o;
+}
+calc();
+</script></body></html>

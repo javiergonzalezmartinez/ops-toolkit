@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X17 · Lote económico de producción (EPQ)</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td:first-child input{min-width:170px}td input{width:100%;font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px}td.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+@media print{header button{display:none}body{background:#fff}}
+td:first-child input{min-width:80px}.row{display:flex;gap:14px;flex-wrap:wrap}.row label{display:flex;flex-direction:column;font-size:11px;color:#5c6b80}.row input{font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px;width:130px}select{font:inherit}td input[type=date]{min-width:125px}
+.m td{text-align:center;padding:6px;border:1px solid #fff;font-weight:600}.m th{text-align:center}select{margin-left:8px}</style></head><body>
+<header><h1>X17 · Lote económico de producción, EPQ (ES / EN)</h1><button onclick="loadEx()">Cargar ejemplo / Load example</button><button onclick="addRow()">Añadir pieza / Add item</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data: items, demand, setup cost K, holding cost h and production rate P are invented, in made-up money units (u.m.). Everything is calculated in this page and nothing is sent anywhere. Unit production cost is not included (it does not depend on Q in this model).</div>
+<main>
+<div class="card"><h2>Piezas / Items</h2>
+<table id="t"><thead><tr><th>Artículo / Item</th><th>Demanda D (uds/año) / Demand</th><th>Coste de preparación K (u.m.) / Setup cost</th><th>Mantener h (u.m./ud/año) / Holding</th><th>Producción P (uds/año) / Production rate</th><th>Lote actual Q / Current lot</th><th>Q* = raíz(2DK/(h(1-D/P)))</th><th>Tandas/año en Q*</th><th>Días entre tandas en Q*</th><th>Stock máximo en Q*</th><th>Coste anual en Q* (u.m.)</th><th>Coste anual en Q actual</th><th>Exceso sobre el mínimo / Excess</th></tr></thead><tbody></tbody></table>
+<p class="src">Método: cantidad económica de producción (Wikipedia "Economic production quantity", leída 2 oct 2026: como el EOQ, pero el lote se produce poco a poco a un ritmo P mayor que la demanda D, con x = D/P). Coste anual TC(Q) = K·D/Q + h·Q·(1-x)/2 y Q* = raíz(2KD/(h(1-x))). Stock máximo = Q·(1-x); la tanda dura Q/P años. Se usan 365 días al año. Requiere P > D; con P muy grande da el EOQ de X16. TC(Q*) = raíz(2DKh(1-x)) y TC(Q)/TC(Q*) = (Q/Q* + Q*/Q)/2 son consecuencia algebraica. / EPQ with finite production rate; needs P > D.</p></div>
+<div class="card"><h2>Resumen / Summary</h2><div class="kpis" id="k"></div></div>
+<div class="card"><h2>Coste anual frente al lote / Annual cost vs lot size <select id="sel" onchange="calc()"></select></h2><svg id="ch" width="860" height="340" font-size="11"></svg></div>
+<div class="note">Límites / Limits: demanda y ritmo de producción constantes y conocidos; una sola referencia en la línea (sin secuenciar varias, sin capacidad compartida); sin faltantes, rechazos, caducidad ni stock de seguridad (ver X05); K y h son estimaciones tuyas. / One item, constant rates, no shared capacity, no scrap.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  const pos = (x) => typeof x === 'number' && isFinite(x) && x > 0;
+  function tc(D, K, h, Q, P) { return K * D / Q + h * Q * (1 - D / P) / 2; }
+  function item(c) {
+    const o = { valid: false, q: null, orders: null, days: null, maxInv: null, runDays: null, tcStar: null, tcCur: null, excess: null, curValid: pos(c.Q) };
+    if (!pos(c.D) || !pos(c.K) || !pos(c.h) || !pos(c.P) || !(c.P > c.D)) return o;
+    o.valid = true; const f = 1 - c.D / c.P; o.q = Math.sqrt(2 * c.D * c.K / (c.h * f)); o.maxInv = o.q * f; o.runDays = 365 * o.q / c.P; o.orders = c.D / o.q; o.days = 365 / o.orders; o.tcStar = tc(c.D, c.K, c.h, o.q, c.P);
+    if (o.curValid) { o.tcCur = tc(c.D, c.K, c.h, c.Q, c.P); o.excess = o.tcCur / o.tcStar - 1; }
+    return o;
+  }
+  function summary(cs) {
+    const R = cs.map((c) => Object.assign({ c: c }, item(c))), V = R.filter((x) => x.valid), W = V.filter((x) => x.curValid);
+    const worst = W.slice().sort((a, b) => b.excess - a.excess || (a.c.name < b.c.name ? -1 : a.c.name > b.c.name ? 1 : 0))[0];
+    return { rows: R, invalid: R.length - V.length, tcStarTotal: V.reduce((s, x) => s + x.tcStar, 0), tcCurTotal: W.reduce((s, x) => s + x.tcCur, 0), tcStarOfCur: W.reduce((s, x) => s + x.tcStar, 0), nCur: W.length, worst: worst ? worst.c.name : null };
+  }
+  return { pos: pos, tc: tc, item: item, summary: summary };
+})();
+/*ENDCALC*/
+const EX = [['Pieza A (ficticia)', 12000, 200, 0.5, 60000, 1000], ['Pieza B (ficticia)', 8000, 150, 0.8, 16000, 400], ['Pieza C (ficticia)', 3000, 300, 2, 3600, 200], ['Pieza D (ficticia)', 20000, 120, 0.2, 200000, 3000]];
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+function addRow(v) { v = v || ['Nueva pieza', 1000, 100, 1, 5000, 200]; const tr = document.createElement('tr');
+  v.forEach((x, i) => { const td = document.createElement('td'), e = document.createElement('input'); if (i > 0) { e.type = 'number'; e.min = 0; e.step = 'any'; } e.value = x; e.oninput = calc; td.appendChild(e); tr.appendChild(td); });
+  for (let i = 0; i < 7; i++) { const td = document.createElement('td'); td.className = 'r'; tr.appendChild(td); } document.querySelector('#t tbody').appendChild(tr); calc(); }
+function loadEx() { document.querySelector('#t tbody').innerHTML = ''; EX.forEach(addRow); }
+const f0 = (x) => Math.round(x).toLocaleString('es-ES'), f1 = (x) => x.toLocaleString('es-ES', { maximumFractionDigits: 1 });
+function calc() {
+  const trs = Array.from(document.querySelectorAll('#t tbody tr')), sel = document.getElementById('sel'), keep = sel.selectedIndex < 0 ? 0 : sel.selectedIndex;
+  const cs = trs.map((tr) => { const c = tr.children, n = (i) => c[i].firstChild.value === '' ? NaN : +c[i].firstChild.value; return { name: c[0].firstChild.value, D: n(1), K: n(2), h: n(3), P: n(4), Q: n(5) }; });
+  const S = CALC.summary(cs);
+  S.rows.forEach((x, i) => { const t = trs[i].children; t[6].textContent = x.valid ? f0(x.q) : 'inválido'; t[7].textContent = x.valid ? f1(x.orders) : ''; t[8].textContent = x.valid ? f1(x.days) : ''; t[9].textContent = x.valid ? f0(x.maxInv) : ''; t[10].textContent = x.valid ? f0(x.tcStar) : ''; t[11].textContent = x.valid && x.curValid ? f0(x.tcCur) : ''; t[12].textContent = x.valid && x.curValid ? (100 * x.excess).toFixed(1) + ' %' : ''; });
+  sel.innerHTML = cs.map((c, i) => '<option value="' + i + '">' + esc(c.name) + '</option>').join(''); sel.selectedIndex = Math.min(keep, cs.length - 1);
+  document.getElementById('k').innerHTML = [['Piezas', cs.length], ['Coste anual en Q* (suma, u.m.)', f0(S.tcStarTotal)], ['Con lote actual: coste anual (u.m.)', S.nCur ? f0(S.tcCurTotal) : 'n/d'], ['Con lote actual: mínimo de los mismos (u.m.)', S.nCur ? f0(S.tcStarOfCur) : 'n/d'], ['Mayor exceso', S.worst === null ? 'n/d' : S.worst], ['Inválidos', S.invalid]].map((a) => '<div class="kpi">' + a[0] + '<b>' + esc(a[1]) + '</b></div>').join('');
+  const x = S.rows[sel.selectedIndex], svg = document.getElementById('ch'); if (!x || !x.valid) { svg.innerHTML = ''; return; }
+  const W = 860, H = 340, L = 60, B = 36, T = 14, R = 20, qm = 3 * x.q, N = 120, qs = [], ys = [];
+  for (let k = 1; k <= N; k++) { const q = qm * k / N; qs.push(q); ys.push(CALC.tc(x.c.D, x.c.K, x.c.h, q, x.c.P)); }
+  const ymax = Math.min(Math.max.apply(null, ys), 3 * x.tcStar), X = (q) => L + q / qm * (W - L - R), Y = (v) => T + (1 - v / ymax) * (H - T - B);
+  let s = ''; for (let i = 0; i <= 4; i++) { const v = ymax * i / 4; s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" stroke="#dde3ea"/><text x="' + (L - 6) + '" y="' + (Y(v) + 4) + '" text-anchor="end">' + f0(v) + '</text>'; }
+  for (let i = 0; i <= 6; i++) { const q = qm * i / 6; s += '<text x="' + X(q) + '" y="' + (H - B + 16) + '" text-anchor="middle">' + f0(q) + '</text>'; }
+  const path = (fn, col, dash) => { let d = '', on = false; for (let k = 0; k < N; k++) { const v = fn(qs[k]); if (v > ymax) { on = false; continue; } d += (on ? 'L' : 'M') + X(qs[k]).toFixed(1) + ' ' + Y(v).toFixed(1); on = true; } return '<path d="' + d + '" fill="none" stroke="' + col + '" stroke-width="2"' + (dash ? ' stroke-dasharray="5 4"' : '') + '/>'; };
+  s += path((q) => CALC.tc(x.c.D, x.c.K, x.c.h, q, x.c.P), '#14213d') + path((q) => x.c.K * x.c.D / q, '#c98a00', 1) + path((q) => x.c.h * q * (1 - x.c.D / x.c.P) / 2, '#3a5fcd', 1);
+  s += '<circle cx="' + X(x.q) + '" cy="' + Y(x.tcStar) + '" r="5" fill="#00857c"/><text x="' + (X(x.q) + 8) + '" y="' + (Y(x.tcStar) - 8) + '" fill="#00857c">Q* = ' + f0(x.q) + '</text>';
+  if (x.curValid && x.c.Q <= qm) s += '<circle cx="' + X(x.c.Q) + '" cy="' + Y(x.tcCur) + '" r="5" fill="#8a1f11"/><text x="' + (X(x.c.Q) + 8) + '" y="' + (Y(x.tcCur) - 8) + '" fill="#8a1f11">actual ' + f0(x.c.Q) + '</text>';
+  s += '<text x="' + (W - R - 4) + '" y="' + (T + 10) + '" text-anchor="end">negro: total; ámbar: preparación K·D/Q; azul: mantener h·Q(1-D/P)/2 (u.m./año)</text>';
+  svg.innerHTML = s;
+}
+loadEx();
+</script></body></html>

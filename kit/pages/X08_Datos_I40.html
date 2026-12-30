@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X08 · Preparación de datos I4.0: calidad y nombres de señales</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td:first-child input{min-width:170px}td input{width:100%;font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px}td.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+@media print{header button{display:none}body{background:#fff}}
+td:first-child input{min-width:80px}.row{display:flex;gap:14px;flex-wrap:wrap}.row label{display:flex;flex-direction:column;font-size:11px;color:#5c6b80}.row input{font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px;width:130px}select{font:inherit}td input[type=date]{min-width:125px}
+td input[type=text]{min-width:90px}</style></head><body>
+<header><h1>X08 · Preparación de datos I4.0: calidad de señales y nombres (ES / EN)</h1><button onclick="loadEx()">Cargar ejemplo / Load example</button><button onclick="addRow()">Añadir señal / Add signal</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data: sites, lines, signals and counts are invented (no real plant or system). Edit the cells; everything is calculated in this page and nothing is sent anywhere. It does not connect to any PLC, historian or MES.</div>
+<main>
+<div class="card"><h2>Parámetros / Parameters</h2><div class="row"><label>Umbral de calidad, % / Quality threshold, %<input id="thr" type="number" value="95" min="0" max="100"></label></div></div>
+<div class="card"><h2>Catálogo de señales y calidad de datos / Signal catalog and data quality</h2>
+<table id="t"><thead><tr><th>Sitio / Site</th><th>Área / Area</th><th>Línea / Line</th><th>Señal / Signal</th><th>Esperadas / Expected</th><th>Recibidas / Received</th><th>Fuera de rango / Out of range</th><th>Duplicadas / Duplicates</th><th>Edad último dato, s / Last age, s</th><th>Edad máx., s / Max age, s</th><th>Ruta / Path</th><th>Compl.</th><th>Valid.</th><th>Unic.</th><th>Actual.</th><th>Estado / Status</th></tr></thead><tbody></tbody></table>
+<p class="src">Dimensiones (Wikipedia "Data quality", leída 2 oct 2026, lista de dimensiones: completeness, consistency, timeliness, uniqueness, validity): aquí se calculan cuatro, con definiciones PROPIAS y sencillas: completitud = recibidas/esperadas (máx. 100%); validez = (recibidas - fuera de rango)/recibidas; unicidad = 1 - duplicadas/recibidas; actualidad = último dato no más viejo que el máximo. "Consistencia" no se calcula. La señal pasa si las cuatro llegan al umbral (el 95% es un valor de ejemplo, no un estándar). Nombres: la página monta una ruta tipo UNS sitio/área/línea/señal; ISA-95 (Wikipedia) define modelos y terminología de jerarquía de equipos entre empresa y control, pero esta convención de cuatro niveles y las reglas (minúsculas, a-z 0-9 _) son PROPIAS. / Own definitions and naming convention; not an ISA-95 or UNS conformance check.</p></div>
+<div class="card"><h2>Resumen / Summary</h2><div class="kpis" id="k"></div></div>
+<div class="card"><h2>Calidad por señal / Quality per signal</h2><svg id="ch" width="860" height="260" font-size="11"></svg></div>
+<div class="note">Límites / Limits: no mide la exactitud contra la realidad ni la consistencia entre fuentes; "fuera de rango" y "duplicadas" las das tú; nombres repetidos o inválidos se marcan y no se puntúan. / Accuracy against reality and cross-source consistency are not measured.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  const isN = (v) => typeof v === 'number' && isFinite(v) && v >= 0;
+  function slug(s) { return String(s || '').trim(); }
+  function nameOk(s) { return /^[a-z][a-z0-9_]{0,39}$/.test(s); }
+  function path(r) { return [r.site, r.area, r.line, r.sig].map(slug).join('/'); }
+  function sig(r, thr) {
+    const o = { path: path(r), nameOk: [r.site, r.area, r.line, r.sig].every((x) => nameOk(slug(x))), valid: false, comp: null, val: null, uniq: null, timely: null, pass: null, status: 'inválida' };
+    if (!isN(r.exp) || !isN(r.rec) || !isN(r.oor) || !isN(r.dup) || !isN(r.age) || !isN(r.maxage) || r.exp === 0 || r.oor > r.rec || r.dup > r.rec) return o;
+    o.valid = true; o.comp = Math.min(1, r.rec / r.exp); o.val = r.rec ? (r.rec - r.oor) / r.rec : 0; o.uniq = r.rec ? 1 - r.dup / r.rec : 0; o.timely = r.age <= r.maxage;
+    const t = thr / 100; o.pass = o.comp >= t && o.val >= t && o.uniq >= t && o.timely;
+    o.status = !o.nameOk ? 'nombre' : o.pass ? 'ok' : 'revisar'; return o;
+  }
+  function summary(rs, thr) {
+    const R = rs.map((r) => Object.assign({ r: r }, sig(r, thr)));
+    const seen = {}; R.forEach((x) => { seen[x.path] = (seen[x.path] || 0) + 1; });
+    R.forEach((x) => { x.dupName = seen[x.path] > 1; if (x.dupName) x.status = 'nombre repetido'; });
+    const V = R.filter((x) => x.valid), scored = V.filter((x) => x.nameOk && !x.dupName);
+    const mean = (k) => scored.length ? scored.reduce((a, x) => a + x[k], 0) / scored.length : null;
+    return { sigs: R, total: R.length, invalid: R.length - V.length, badNames: R.filter((x) => !x.nameOk).length, dupNames: R.filter((x) => x.dupName).length, scored: scored.length,
+      passPct: scored.length ? scored.filter((x) => x.pass).length / scored.length : null, comp: mean('comp'), val: mean('val'), uniq: mean('uniq'), stale: scored.filter((x) => !x.timely).length };
+  }
+  return { nameOk: nameOk, path: path, sig: sig, summary: summary };
+})();
+/*ENDCALC*/
+const EX = [['plantaa', 'envasado', 'linea1', 'temp_sellado', 600, 598, 3, 1, 4, 10], ['plantaa', 'envasado', 'linea1', 'velocidad', 600, 540, 0, 0, 3, 10], ['plantaa', 'envasado', 'linea1', 'estado', 600, 600, 0, 30, 2, 10], ['plantaa', 'envasado', 'linea2', 'temp_sellado', 600, 590, 2, 0, 45, 10], ['plantaa', 'envasado', 'linea2', 'Presion Aire', 600, 600, 0, 0, 1, 10], ['plantaa', 'envasado', 'linea2', 'contador', 600, 600, 0, 0, 2, 10]];
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+function addRow(v) {
+  const tb = document.querySelector('#t tbody'), tr = document.createElement('tr'); v = v || ['sitio', 'area', 'linea', 'senal', 600, 600, 0, 0, 0, 10];
+  v.forEach((x, i) => { const td = document.createElement('td'), e = document.createElement('input'); e.type = i < 4 ? 'text' : 'number'; e.value = x; e.oninput = calc; td.appendChild(e); tr.appendChild(td); });
+  for (let i = 0; i < 6; i++) { const td = document.createElement('td'); td.className = 'r'; tr.appendChild(td); }
+  tb.appendChild(tr); calc();
+}
+function loadEx() { document.querySelector('#t tbody').innerHTML = ''; EX.forEach(addRow); }
+const pc = (v) => v === null ? 'n/d' : (v * 100).toFixed(1) + '%';
+function calc() {
+  const thr = +document.getElementById('thr').value, trs = Array.from(document.querySelectorAll('#t tbody tr')), n = (c, i) => c[i].firstChild.value === '' ? NaN : +c[i].firstChild.value;
+  const rs = trs.map((tr) => { const c = tr.children; return { site: c[0].firstChild.value, area: c[1].firstChild.value, line: c[2].firstChild.value, sig: c[3].firstChild.value, exp: n(c, 4), rec: n(c, 5), oor: n(c, 6), dup: n(c, 7), age: n(c, 8), maxage: n(c, 9) }; });
+  const S = CALC.summary(rs, thr);
+  S.sigs.forEach((x, i) => { const t = trs[i].children; t[10].textContent = x.path; t[11].textContent = x.valid ? pc(x.comp) : ''; t[12].textContent = x.valid ? pc(x.val) : ''; t[13].textContent = x.valid ? pc(x.uniq) : ''; t[14].textContent = x.valid ? (x.timely ? 'sí' : 'no') : ''; t[15].textContent = x.status; t[15].className = 'r ' + (x.status === 'ok' ? 'ok' : 'flag'); });
+  document.getElementById('k').innerHTML = [['Señales', S.total], ['Puntuadas', S.scored], ['Pasan (las 4 dimensiones)', pc(S.passPct)], ['Completitud media', pc(S.comp)], ['Validez media', pc(S.val)], ['Unicidad media', pc(S.uniq)], ['Sin actualizar', S.stale], ['Nombres inválidos', S.badNames], ['Nombres repetidos', S.dupNames], ['Inválidas (datos)', S.invalid]].map((a) => '<div class="kpi">' + a[0] + '<b>' + esc(a[1]) + '</b></div>').join('');
+  const svg = document.getElementById('ch'), V = S.sigs.filter((x) => x.valid), tp = 150 * thr / 100;
+  let s = '<text x="4" y="12" fill="#5c6b80">por señal: completitud, validez, unicidad (0-100%); línea roja = umbral</text>';
+  V.forEach((x, i) => { const bx = 20 + i * 135; [['comp', '#00857c'], ['val', '#c98a00'], ['uniq', '#14213d']].forEach((k, j) => { const h = 150 * x[k[0]]; s += '<rect x="' + (bx + j * 35) + '" y="' + (190 - h) + '" width="30" height="' + h + '" fill="' + k[1] + '"/><text x="' + (bx + j * 35 + 15) + '" y="' + (186 - h) + '" text-anchor="middle" font-size="9">' + (x[k[0]] * 100).toFixed(0) + '</text>'; }); s += '<text x="' + (bx + 50) + '" y="206" text-anchor="middle" font-size="10">' + esc(String(x.r.sig).slice(0, 16)) + '</text><text x="' + (bx + 50) + '" y="220" text-anchor="middle" font-size="10">' + esc(String(x.r.line).slice(0, 10)) + '</text>'; });
+  s += '<line x1="10" x2="850" y1="' + (190 - tp) + '" y2="' + (190 - tp) + '" stroke="#c0392b" stroke-dasharray="4"/>';
+  svg.innerHTML = s;
+}
+document.getElementById('thr').oninput = calc;
+loadEx();
+</script></body></html>

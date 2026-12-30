@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X12 · Proveedores: scorecard ponderado</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td:first-child input{min-width:170px}td input{width:100%;font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px}td.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+@media print{header button{display:none}body{background:#fff}}
+td:first-child input{min-width:80px}.row{display:flex;gap:14px;flex-wrap:wrap}.row label{display:flex;flex-direction:column;font-size:11px;color:#5c6b80}.row input{font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px;width:130px}select{font:inherit}td input[type=date]{min-width:125px}
+.m td{text-align:center;padding:6px;border:1px solid #fff;font-weight:600}.m th{text-align:center}</style></head><body>
+<header><h1>X12 · Proveedores: scorecard ponderado (ES / EN)</h1><button onclick="loadEx()">Cargar ejemplo / Load example</button><button onclick="addRow()">Añadir proveedor / Add supplier</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data: suppliers, deliveries and ratings are invented (no real company). Edit the cells; everything is calculated in this page and nothing is sent anywhere. A scorecard supports a conversation with a supplier, it does not decide a contract.</div>
+<main>
+<div class="card"><h2>Pesos y umbrales / Weights and thresholds</h2><div class="row">
+<label>Peso entrega (OTIF) / Delivery weight<input id="w1" type="number" value="40" min="0"></label>
+<label>Peso calidad / Quality weight<input id="w2" type="number" value="40" min="0"></label>
+<label>Peso respuesta / Responsiveness weight<input id="w3" type="number" value="20" min="0"></label>
+<label>Nota mínima A / Min score A<input id="ta" type="number" value="85"></label>
+<label>Nota mínima B / Min score B<input id="tb" type="number" value="70"></label></div></div>
+<div class="card"><h2>Proveedores / Suppliers</h2>
+<table id="t"><thead><tr><th>Proveedor / Supplier</th><th>Entregas / Deliveries</th><th>A tiempo y completas / On time and in full</th><th>Unidades recibidas / Units received</th><th>Unidades rechazadas / Units rejected</th><th>Respuesta 1-5 / Responsiveness 1-5</th><th>OTIF</th><th>Rechazo, ppm / Reject, ppm</th><th>Nota / Score</th><th>Clase / Class</th></tr></thead><tbody></tbody></table>
+<p class="src">Método: suma ponderada (Wikipedia "Weighted sum model", leída 2 oct 2026): puntuación = suma de peso x valor por criterio; la fuente avisa de que solo se puede aplicar si todos los criterios están en la misma unidad, por eso aquí cada criterio se lleva a una escala 0-100 con reglas PROPIAS: entrega = % de entregas a tiempo Y completas (OTIF, definición propia: cada entrega cuenta o no); calidad = 100 x (1 - rechazadas/recibidas); respuesta = (nota 1-5 - 1) x 25, una valoración subjetiva tuya. Los pesos se normalizan para sumar 100. ppm = rechazadas/recibidas x 10^6 (Wikipedia "Parts-per notation": partes por millón = 10^-6). Las clases A/B/C y sus umbrales (85/70) son valores de ejemplo, no un estándar. Contexto: la gestión de la relación con proveedores evalúa sus puntos fuertes y su desempeño (Wikipedia "Supplier relationship management"). / Own scales, weights and class thresholds.</p></div>
+<div class="card"><h2>Resumen / Summary</h2><div class="kpis" id="k"></div></div>
+<div class="card"><h2>Nota por proveedor / Score by supplier</h2><svg id="ch" width="860" height="250" font-size="11"></svg></div>
+<div class="note">Límites / Limits: no incluye precio, riesgo de suministro ni plazos de pago; un único periodo; con pocas entregas el porcentaje es muy inestable (se avisa por debajo de 10 entregas); la nota depende de los pesos que elijas. / Score depends on the chosen weights; few deliveries make percentages unstable.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  const isN = (v) => typeof v === 'number' && isFinite(v) && v >= 0 && Math.floor(v) === v;
+  function supplier(s) {
+    const o = { valid: false, otif: null, ppm: null, qual: null, resp: null };
+    if (!isN(s.del) || !isN(s.ok) || !isN(s.rec) || !isN(s.rej) || s.del === 0 || s.rec === 0 || s.ok > s.del || s.rej > s.rec || !(s.resp >= 1 && s.resp <= 5)) return o;
+    o.valid = true; o.otif = s.ok / s.del * 100; o.ppm = s.rej / s.rec * 1e6; o.qual = 100 * (1 - s.rej / s.rec); o.resp = (s.resp - 1) * 25; o.few = s.del < 10; return o;
+  }
+  function weights(w) { const a = w.map((x) => isFinite(x) && x > 0 ? x : 0), t = a[0] + a[1] + a[2]; return t > 0 ? a.map((x) => x / t) : null; }
+  function klass(score, ta, tb) { return score >= ta ? 'A' : score >= tb ? 'B' : 'C'; }
+  function summary(ss, w, ta, tb) {
+    const W = weights(w), R = ss.map((s) => Object.assign({ s: s }, supplier(s)));
+    R.forEach((x) => { if (x.valid && W) { x.score = W[0] * x.otif + W[1] * x.qual + W[2] * x.resp; x.cls = klass(x.score, ta, tb); } else { x.score = null; x.cls = null; } });
+    const V = R.filter((x) => x.score !== null).sort((a, b) => b.score - a.score || (a.s.name < b.s.name ? -1 : 1));
+    return { rows: R, ranked: V, invalid: R.length - R.filter((x) => x.valid).length, noWeights: W === null, weights: W, best: V.length ? V[0].s.name : null, worst: V.length ? V[V.length - 1].s.name : null,
+      meanScore: V.length ? V.reduce((a, x) => a + x.score, 0) / V.length : null, countC: V.filter((x) => x.cls === 'C').length, few: R.filter((x) => x.valid && x.few).length };
+  }
+  return { supplier: supplier, weights: weights, klass: klass, summary: summary };
+})();
+/*ENDCALC*/
+const EX = [['Proveedor A', 48, 45, 12000, 18, 4], ['Proveedor B', 30, 24, 8000, 120, 3], ['Proveedor C', 12, 12, 2500, 5, 5], ['Proveedor D', 40, 28, 6000, 300, 2], ['Proveedor E', 6, 6, 900, 0, 4]];
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+function addRow(v) { v = v || ['Nuevo', 10, 10, 1000, 0, 3]; const tr = document.createElement('tr');
+  v.forEach((x, i) => { const td = document.createElement('td'), e = document.createElement('input'); if (i > 0) e.type = 'number'; e.value = x; e.oninput = calc; td.appendChild(e); tr.appendChild(td); });
+  for (let i = 0; i < 4; i++) { const td = document.createElement('td'); td.className = 'r'; tr.appendChild(td); } document.querySelector('#t tbody').appendChild(tr); calc(); }
+function loadEx() { document.querySelector('#t tbody').innerHTML = ''; EX.forEach(addRow); }
+const f1 = (v) => v === null ? 'n/d' : v.toFixed(1);
+function calc() {
+  const g = (i) => +document.getElementById(i).value, trs = Array.from(document.querySelectorAll('#t tbody tr')), n = (c, i) => c[i].firstChild.value === '' ? NaN : +c[i].firstChild.value;
+  const ss = trs.map((tr) => { const c = tr.children; return { name: c[0].firstChild.value, del: n(c, 1), ok: n(c, 2), rec: n(c, 3), rej: n(c, 4), resp: n(c, 5) }; });
+  const S = CALC.summary(ss, [g('w1'), g('w2'), g('w3')], g('ta'), g('tb'));
+  S.rows.forEach((x, i) => { const t = trs[i].children; t[6].textContent = x.valid ? f1(x.otif) + '%' : 'inválido'; t[7].textContent = x.valid ? x.ppm.toFixed(0) : ''; t[8].textContent = x.score === null ? '' : f1(x.score) + (x.few ? ' *' : ''); t[9].textContent = x.cls || ''; t[9].className = 'r ' + (x.cls === 'C' ? 'flag' : x.cls === 'A' ? 'ok' : ''); });
+  document.getElementById('k').innerHTML = [['Proveedores', ss.length], ['Mejor nota', S.best === null ? 'n/d' : S.best], ['Peor nota', S.worst === null ? 'n/d' : S.worst], ['Nota media', f1(S.meanScore)], ['Clase C', S.countC], ['Con menos de 10 entregas (*)', S.few], ['Inválidos', S.invalid], ['Pesos', S.noWeights ? 'todos cero' : S.weights.map((x) => (x * 100).toFixed(0)).join('/')]].map((a) => '<div class="kpi">' + a[0] + '<b>' + esc(a[1]) + '</b></div>').join('');
+  const svg = document.getElementById('ch'), V = S.ranked, ta = g('ta'), tb = g('tb'); let s = '';
+  V.forEach((x, i) => { const bx = 30 + i * 120, h = 160 * x.score / 100; s += '<rect x="' + bx + '" y="' + (200 - h) + '" width="80" height="' + h + '" fill="' + (x.cls === 'A' ? '#00857c' : x.cls === 'B' ? '#c98a00' : '#8a1f11') + '"/><text x="' + (bx + 40) + '" y="' + (196 - h) + '" text-anchor="middle">' + x.score.toFixed(0) + '</text><text x="' + (bx + 40) + '" y="218" text-anchor="middle" font-size="10">' + esc(String(x.s.name).slice(0, 14)) + '</text>'; });
+  [[ta, 'A'], [tb, 'B']].forEach((p) => { const y = 200 - 160 * p[0] / 100; s += '<line x1="20" x2="850" y1="' + y + '" y2="' + y + '" stroke="#14213d" stroke-dasharray="4"/><text x="852" y="' + (y + 4) + '" font-size="10">' + p[1] + '</text>'; });
+  svg.innerHTML = s;
+}
+['w1', 'w2', 'w3', 'ta', 'tb'].forEach((i) => document.getElementById(i).oninput = calc);
+loadEx();
+</script></body></html>

@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X57 · Wilcoxon signed-rank</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+svg{max-width:100%;height:auto;display:block}
+@media print{header button{display:none}body{background:#fff}}
+textarea{width:100%;font:12px ui-monospace,monospace;border:1px solid #c9d1db;border-radius:3px;padding:5px}</style></head><body>
+<header><h1>X57 · Wilcoxon (rangos con signo): ¿cambian los valores entre dos mediciones pareadas? (ES / EN)</h1><button onclick="calc()">Calcular / Calculate</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data: the 16 students of the VassarStats textbook, subchapter 12a, rating two probability questions. Calculated in this page, nothing is sent anywhere.</div>
+<main>
+<div class="card"><h2>Entradas / Inputs</h2>
+<label class="src" style="display:block">Muestra A (primera línea) y muestra B (segunda línea), pareadas valor a valor, separadas por espacios o comas. Punto decimal. Los pares con diferencia cero se eliminan, como hace la fuente. / Sample A on line 1, sample B on line 2, paired value by value. Zero-difference pairs are dropped, as in the source.</label>
+<textarea id="tb" rows="3" oninput="calc()">78 24 64 45 64 52 30 50 64 50 78 22 84 40 90 72
+78 24 62 48 68 56 25 44 56 40 68 36 68 20 58 32</textarea>
+<p class="src">Ejemplo: valoraciones (0–100) de 16 estudiantes a dos preguntas de probabilidad. Cada muestra necesita al menos 3 pares con diferencia distinta de cero. / At least 3 pairs with nonzero difference.</p></div>
+<div class="card"><h2>Resultado / Result</h2><div class="kpis" id="kp"></div>
+<table id="at" style="margin-top:8px"></table>
+<p class="src">Método (VassarStats, capítulo 12a, «The Wilcoxon Signed-Rank Test», leído 27 oct 2026): se ordenan las diferencias absolutas con rangos medios en los empates, W = suma de rangos con signo; su ejemplo (N = 14 tras eliminar dos ceros, W = +67, σ_W = 31,86, z = (W − 0,5)/σ_W = +2,09, significativo) está en las pruebas, igual que sus valores críticos de W para N de 5 a 9. Son añadidos míos, comprobados con scipy y con enumeración por fuerza bruta: T = min(W+, W−), la σ con corrección por empates, el p aproximado normal y el p exacto que enumera las 2^N asignaciones de signos sobre los rangos observados (trata los empates de forma exacta; el «exact» de scipy usa la distribución sin empates y da 0,03528 frente a 0,03418 aquí).</p></div>
+<div class="card"><h2>Diferencias con signo y su rango / Signed differences and their rank</h2><svg id="ch" viewBox="0 0 860 220" font-size="11"></svg></div>
+<div class="note">Límites / Limits: pares independientes y variable intrínsecamente continua (supuestos de la fuente); con N &lt; 10 la aproximación normal es burda y manda el p exacto o la tabla de valores críticos; el p exacto se calcula hasta N = 60 (por encima, solo aproximación normal); eliminar los ceros es la convención clásica (Wilcoxon), no la de Pratt; el test detecta cambios sistemáticos entre mediciones pareadas, no compara medianas en general. / Independent pairs, intrinsically continuous variable; small N: use the exact p.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  const isn = (x) => typeof x === 'number' && isFinite(x);
+  function erfc(x) { const z = Math.abs(x), t = 1 / (1 + 0.5 * z); const r = t * Math.exp(-z * z - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277))))))))); return x >= 0 ? r : 2 - r; }
+  const ncdf = (z) => 0.5 * erfc(-z / Math.SQRT2);
+  function parse(t) { return String(t).split(/\n/).map((l) => l.trim()).filter((l) => l.length).map((l) => l.split(/[\s,;]+/).map(Number)); }
+  // exact distribution of W+ over the observed ranks (scaled x2 to stay integer), by DP
+  function exactT(scaled, T2) {
+    let dp = new Map([[0, 1]]);
+    for (const v of scaled) { const nd = new Map(dp); for (const [s, c] of dp) nd.set(s + v, (nd.get(s + v) || 0) + c); dp = nd; }
+    let lo = 0; for (const [s, c] of dp) if (s <= T2) lo += c;
+    const tot = Math.pow(2, scaled.length);
+    return Math.min(1, 2 * lo / tot);
+  }
+  function wx(g) {
+    if (g.length !== 2) return { ok: false, why: 'Hacen falta exactamente 2 líneas (muestra A y muestra B) / exactly 2 lines needed' };
+    if (g[0].length !== g[1].length) return { ok: false, why: 'Las muestras deben tener el mismo tamaño (pares) / samples must be paired' };
+    if (g.some((r) => r.some((v) => !isn(v)))) return { ok: false, why: 'Todos los valores deben ser numéricos / all values numeric' };
+    const d = g[0].map((a, i) => a - g[1][i]).filter((x) => x !== 0);
+    const dropped = g[0].length - d.length;
+    const N = d.length;
+    if (N < 3) return { ok: false, why: 'Mínimo 3 pares con diferencia distinta de cero / at least 3 nonzero pairs' };
+    const ad = d.map((x) => ({ a: Math.abs(x), x })).sort((u, v) => u.a - v.a);
+    let tie = 0, hasTies = false;
+    for (let i = 0; i < N;) { let j = i; while (j + 1 < N && ad[j + 1].a === ad[i].a) j++; const mr = (i + j) / 2 + 1; for (let m = i; m <= j; m++) ad[m].r = mr; const t = j - i + 1; if (t > 1) { hasTies = true; tie += t * t * t - t; } i = j + 1; }
+    let W = 0, Wp = 0, Wm = 0;
+    ad.forEach((o) => { if (o.x > 0) { W += o.r; Wp += o.r; } else { W -= o.r; Wm += o.r; } });
+    const T = Math.min(Wp, Wm);
+    const sigW = Math.sqrt(N * (N + 1) * (2 * N + 1) / 6);
+    const zSrc = (Math.abs(W) - 0.5) / sigW;
+    const sigT = Math.sqrt((N * (N + 1) * (2 * N + 1) - tie / 2) / 24);
+    const muT = N * (N + 1) / 4;
+    const pA = sigT > 0 ? Math.min(1, 2 * ncdf(-Math.abs(T - muT) / sigT)) : null;
+    const zAcc = sigT > 0 ? Math.sign(W) * Math.max(0, Math.abs(W) - 1) / (2 * sigT) : null;
+    const pAcc = zAcc === null ? null : Math.min(1, 2 * ncdf(-Math.abs(zAcc)));
+    let pE = null;
+    if (N <= 60) { const scaled = ad.map((o) => Math.round(2 * o.r)); pE = exactT(scaled, Math.round(2 * T)); }
+    return { ok: true, N, dropped, W, Wp, Wm, T, sigW, zSrc, pZsrc: 2 * ncdf(-zSrc), sigT, zAcc, pA, pAcc, pE, hasTies, rows: ad.map((o) => ({ d: o.x, r: o.r })) };
+  }
+  return { parse, wx, exactT };
+})();
+/*ENDCALC*/
+const $ = (i) => document.getElementById(i);
+const f2 = (x) => x.toFixed(2).replace('.', ','), f4 = (x) => x.toFixed(4).replace('.', ',');
+function calc() {
+  const r = CALC.wx(CALC.parse($('tb').value));
+  if (!r.ok) { $('kp').innerHTML = '<div class="kpi"><b class="flag">' + r.why + '</b></div>'; $('at').innerHTML = ''; $('ch').innerHTML = ''; return; }
+  const sig = (r.pE !== null ? r.pE : r.pAcc) < 0.05;
+  $('kp').innerHTML =
+    '<div class="kpi">W (rangos con signo / signed ranks)<b>' + (r.W > 0 ? '+' : '') + f2(r.W) + '</b></div>' +
+    '<div class="kpi">T = min(W+, W−)<b>' + f2(r.T) + '</b></div>' +
+    '<div class="kpi">N (sin ceros / zeros dropped)<b>' + r.N + (r.dropped ? ' (−' + r.dropped + ')' : '') + '</b></div>' +
+    '<div class="kpi">z (fuente / source)<b>' + f2(r.zSrc) + '</b></div>' +
+    '<div class="kpi">p exacto (2 colas)<b class="' + (sig ? 'ok' : '') + '">' + (r.pE === null ? '—' : f4(r.pE)) + '</b></div>' +
+    '<div class="kpi">¿Significativo (5 %)?<b class="' + (sig ? 'ok' : 'flag') + '" style="font-size:13px">' + (sig ? 'Sí / yes' : 'No') + '</b></div>';
+  $('at').innerHTML = '<tr><th>Estadístico / statistic</th><th class="r">Valor / value</th><th>Nota / note</th></tr>' +
+    '<tr><td>W+ / W−</td><td class="r">' + f2(r.Wp) + ' / ' + f2(r.Wm) + '</td><td class="src">Suman N(N+1)/2 / sum to N(N+1)/2</td></tr>' +
+    '<tr><td>z según la fuente / as in the source</td><td class="r">' + f2(r.zSrc) + '</td><td class="src">(W − 0,5)/σ_W, σ_W = √(N(N+1)(2N+1)/6), sin corrección por empates / no tie correction; p 2 colas ≈ ' + f4(r.pZsrc) + '</td></tr>' +
+    '<tr><td>z con corrección por empates / tie-corrected</td><td class="r">' + (r.zAcc === null ? '—' : (r.zAcc > 0 ? '+' : '') + f2(r.zAcc)) + '</td><td class="src">Mismo signo que W (T siempre cae por debajo de su media, así que un z basado en T saldría siempre negativo; se usa W para conservar la dirección). Corrección de continuidad 1 en la escala de W ≡ 0,5 en la de T. / Same sign as W; a T-based z would always be negative. p 2 colas ≈ ' + f4(r.pAcc) + ' (sin cc / without cc: ' + f4(r.pA) + ')</td></tr>' +
+    '<tr><td>p exacto / exact p</td><td class="r">' + (r.pE === null ? '—' : f4(r.pE)) + '</td><td class="src">2^N asignaciones de signos sobre los rangos observados / sign assignments over observed ranks' + (r.hasTies ? ' (empates tratados de forma exacta / ties handled exactly)' : '') + '</td></tr>' +
+    (r.N < 10 ? '<tr><td colspan="3" class="src">N &lt; 10: la aproximación normal es burda; usar el p exacto o la tabla de valores críticos de la fuente. / Use the exact p or the source critical values.</td></tr>' : '');
+  const rows = r.rows, mx = Math.max.apply(null, rows.map((o) => Math.abs(o.d)));
+  const mid = 430, sc = 380 / (mx || 1), bw = Math.min(14, 180 / rows.length);
+  $('ch').innerHTML = '<line x1="40" y1="110" x2="820" y2="110" stroke="#c9d1db"/>' +
+    rows.map((o, i) => {
+      const y = 10 + i * (200 / rows.length), w = Math.abs(o.d) * sc / 4, x = o.d >= 0 ? mid : mid - w;
+      return '<rect x="' + x + '" y="' + y + '" width="' + Math.max(1, w) + '" height="' + bw + '" fill="' + (o.d >= 0 ? '#1b6b34' : '#8a1f11') + '"/>' +
+        '<text x="' + (o.d >= 0 ? x + w + 5 : x - 5) + '" y="' + (y + bw - 3) + '" text-anchor="' + (o.d >= 0 ? 'start' : 'end') + '">' + (o.d > 0 ? '+' : '') + o.d + ' (r ' + String(o.r).replace('.', ',') + ')</text>';
+    }).join('') +
+    '<line x1="' + mid + '" y1="5" x2="' + mid + '" y2="' + (10 + 200) + '" stroke="#14213d" stroke-width="1.5"/>';
+}
+calc();
+</script></body></html>

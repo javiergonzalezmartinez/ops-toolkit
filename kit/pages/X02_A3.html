@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X02 · Generador A3</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+.sheet{margin:10px 18px 24px;background:#fff;border:1px solid #c9d1db;padding:14px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sheet .top{grid-column:1/3;display:flex;gap:10px}.sheet .top label{flex:1}
+.box{border:1.5px solid #14213d;border-radius:3px;display:flex;flex-direction:column}.box h2{margin:0;background:#14213d;color:#fff;font-size:12px;padding:3px 8px}.box .q{font-size:10.5px;color:#5c6b80;padding:3px 8px 0}
+textarea,input{font:inherit;border:0;outline:0;padding:6px 8px;width:100%;background:transparent;resize:vertical}textarea{min-height:110px}
+.top input{border:1px solid #c9d1db;border-radius:3px}.wide{grid-column:1/3}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:3px 6px;font-size:11px}td{border-top:1px solid #dde3ea}td input{padding:4px 6px}
+.whys input{border-bottom:1px dotted #aab4c3}
+.chk{font-size:11px;padding:4px 8px;color:#8a1f11;min-height:20px}
+@media print{@page{size:A3 landscape;margin:10mm}body{background:#fff}.sheet{height:274mm;grid-template-rows:auto 1fr 1fr 1fr auto;box-sizing:border-box}.box textarea{flex:1;min-height:0}td input{padding:9px 6px}header,.note.screen,.chk{display:none}.sheet{border:0;margin:0;padding:0}textarea{resize:none}}
+</style></head><body>
+<header><h1>X02 · Generador A3 (ES / EN)</h1><button onclick="loadEx()">Cargar ejemplo / Load example</button><button onclick="clr()">Vaciar / Clear</button><button onclick="window.print()">Imprimir A3 / Print A3</button></header>
+<div class="note screen"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data: the example text is invented (no real plant, line or person). Everything stays in this page: nothing is sent, nothing is stored; closing the tab loses the text, so print or save as PDF. Structure after the seven sections described in Lean Enterprise Institute, "How to Use the A3 Process" (lean.org, read 2 Oct 2026). Not an official LEI template.</div>
+<div class="sheet" id="s">
+<div class="top"><label>Título / Title<input id="title"></label><label>Responsable / Owner<input id="owner"></label><label>Fecha / Date<input id="date"></label></div>
+<div class="box"><h2>1. Contexto / Background</h2><div class="q">¿De qué hablamos y por qué? What are you talking about and why?</div><textarea id="bg"></textarea></div>
+<div class="box"><h2>5. Recomendaciones / Recommendations</h2><div class="q">¿Qué propones y por qué? Tus contramedidas y su porqué. What do you propose and why?</div><textarea id="rec"></textarea></div>
+<div class="box"><h2>2. Situación actual / Current conditions</h2><div class="q">¿Dónde estamos? Hechos y datos del gemba. Where do things stand now?</div><textarea id="cur"></textarea></div>
+<div class="box"><h2>6. Plan (4W + 1H)</h2><div class="q">¿Qué, quién, cuándo, dónde, cómo? How will you implement?</div>
+<table><tr><th style="width:46%">Qué / What</th><th>Quién / Who</th><th>Cuándo / When</th></tr>
+<tr><td><input id="p1a"></td><td><input id="p1b"></td><td><input id="p1c"></td></tr><tr><td><input id="p2a"></td><td><input id="p2b"></td><td><input id="p2c"></td></tr><tr><td><input id="p3a"></td><td><input id="p3b"></td><td><input id="p3c"></td></tr></table></div>
+<div class="box"><h2>3. Objetivo / Goal</h2><div class="q">¿Qué resultado concreto? Cuánto y para cuándo. No pongas una contramedida como objetivo. What specific outcome?</div><textarea id="goal"></textarea><div class="chk" id="chk"></div></div>
+<div class="box"><h2>7. Seguimiento / Follow-up</h2><div class="q">¿Cómo aseguras el PDCA? How will you ensure ongoing PDCA?</div><textarea id="fu"></textarea></div>
+<div class="box wide"><h2>4. Análisis / Analysis (5 porqués / 5 whys)</h2><div class="q">Pregunta "¿por qué?" hacia abajo y comprueba con "por lo tanto" hacia arriba. Ask "why?" downward, state "therefore" upward.</div>
+<div class="whys"><input id="y0" placeholder="Problema / Problem"><input id="y1" placeholder="¿Por qué? 1"><input id="y2" placeholder="¿Por qué? 2"><input id="y3" placeholder="¿Por qué? 3"><input id="y4" placeholder="¿Por qué? 4"><input id="y5" placeholder="¿Por qué? 5 (causa raíz probable / probable root cause)"></div></div>
+</div>
+<script>
+var IDS=['title','owner','date','bg','cur','goal','rec','fu','y0','y1','y2','y3','y4','y5','p1a','p1b','p1c','p2a','p2b','p2c','p3a','p3b','p3c'];
+var EX={title:'EJEMPLO: reducir paradas cortas en la envasadora (línea ficticia)',owner:'Persona ficticia, Operaciones',date:'2026-01-15',
+bg:'EJEMPLO ilustrativo. La línea ficticia L-X envasa un producto genérico. Las paradas cortas reducen la disponibilidad del turno y el equipo quiere entender por qué.',
+cur:'EJEMPLO ilustrativo. En las 2 semanas de observación (datos inventados) hubo 120 paradas cortas, la mayoría en el alimentador de tapas. Verificado en el gemba: sí (ficticio).',
+goal:'EJEMPLO ilustrativo. Bajar las paradas cortas del alimentador de tapas de 120 a 60 por 2 semanas antes del 2026-03-31.',
+rec:'EJEMPLO ilustrativo. Ajustar el carril del alimentador y estandarizar la revisión al inicio de turno; probar 2 semanas en un turno.',
+fu:'EJEMPLO ilustrativo. Revisar el contador de paradas cada semana; si no baja, volver al análisis y probar otra causa.',
+y0:'Hay muchas paradas cortas en el alimentador',y1:'Las tapas se atascan en el carril',y2:'El carril queda desajustado tras el cambio de formato',y3:'No hay una posición de referencia marcada',y4:'El cambio de formato no tiene hoja estándar para esa parte',y5:'Causa raíz probable: falta estándar de ajuste del carril (hipótesis a probar)',
+p1a:'Marcar posiciones de referencia',p1b:'Mantenimiento (ficticio)',p1c:'Semana 1',p2a:'Escribir el estándar de ajuste',p2b:'Operador líder (ficticio)',p2c:'Semana 2',p3a:'Probar en un turno y contar paradas',p3b:'Jefe de turno (ficticio)',p3c:'Semanas 3-4'};
+function g(i){return document.getElementById(i)}
+function loadEx(){IDS.forEach(function(i){g(i).value=EX[i]||''});chk()}
+function clr(){IDS.forEach(function(i){g(i).value=''});chk()}
+function chk(){var t=g('goal').value.toLowerCase(),w=['instalar','comprar','implementar','añadir','contratar','install','buy','implement','add '];var hit=w.filter(function(x){return t.indexOf(x)>=0});var hasNum=/\d/.test(t);var m=[];if(hit.length)m.push('Parece una contramedida ("'+hit[0]+'"). Describe el resultado, no la solución.');if(t&&!hasNum)m.push('Falta un número o fecha.');g('chk').textContent=m.join(' ')}
+g('goal').addEventListener('input',chk);
+</script></body></html>

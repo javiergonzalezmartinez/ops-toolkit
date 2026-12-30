@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X36 · Diagrama de Pareto</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td:first-child input{min-width:170px}td input{width:100%;font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px}td.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+@media print{header button{display:none}body{background:#fff}}
+td:first-child input{min-width:80px}.row{display:flex;gap:14px;flex-wrap:wrap}.row label{display:flex;flex-direction:column;font-size:11px;color:#5c6b80}.row input{font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px;width:130px}select{font:inherit}td input[type=date]{min-width:125px}
+.m td{text-align:center;padding:6px;border:1px solid #fff;font-weight:600}.m th{text-align:center}select{margin-left:8px}</style></head><body>
+<header><h1>X36 · Diagrama de Pareto: causas ordenadas y % acumulado (ES / EN)</h1><button onclick="calc()">Calcular / Calculate</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data (the causes and counts are invented). Calculated in this page, nothing is sent anywhere. Use your own counts or costs.</div>
+<main>
+<div class="card"><h2>Entradas / Inputs</h2>
+<p class="src">Una causa por línea: «nombre, valor» (frecuencia o coste). / One cause per line: "name, value" (count or cost).</p>
+<textarea id="dt" rows="9" style="width:100%;font:12px monospace" oninput="calc()">Rebaba, 42
+Dimensión fuera de tolerancia, 31
+Rayado, 12
+Falta de pieza, 7
+Color, 5
+Otros, 3</textarea></div>
+<div class="card"><h2>Resultado / Result</h2><div class="kpis" id="kp"></div>
+<p class="src">Método (Wikipedia "Pareto chart", leída 2 oct 2026): barras en orden descendente y línea del porcentaje acumulado sobre el total. La fuente no da una regla numérica; la línea de referencia del 80 % sigue el principio 80/20 documentado por el Juran Institute (guía leída 28 oct 2026: «80% of effects arise from 20% of the causes»); el corte exacto en 80 % y el indicador «causas hasta alcanzar el 80 %» siguen siendo convención mía, no una ley. Las causas con el mismo valor se mantienen en el orden de entrada. No se agrupa «Otros» automáticamente: si lo escribes, se ordena como una causa más. / Bars in descending order plus cumulative-percentage line. The 80 % reference follows the 80/20 rule (Juran Institute guide); the exact 80 % cut-off remains my own convention.</p></div>
+<div class="card"><h2>Pareto</h2><svg id="c1" width="860" height="300" font-size="11"></svg></div>
+<div class="card"><h2>Tabla / Table</h2><table id="tb"></table></div>
+<div class="note">Límites / Limits: un Pareto muestra dónde se concentra el problema, no por qué ocurre ni cuánto costaría arreglarlo; las categorías mal definidas cambian el resultado. / A Pareto shows concentration, not causes or fix cost; poorly defined categories change the picture.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  const isn = (x) => typeof x === 'number' && isFinite(x);
+  function parse(t) { return String(t).split(/\n/).map((l) => l.trim()).filter((l) => l.length).map((l) => { const k = l.lastIndexOf(','); return k < 0 ? [l, NaN] : [l.slice(0, k).trim(), parseFloat(l.slice(k + 1).trim().replace(',', '.'))]; }); }
+  function pareto(rows) {
+    const o = { valid: false };
+    if (!rows.length || rows.some((r) => !r[0] || !isn(r[1]) || r[1] < 0)) return o;
+    const tot = rows.reduce((a, r) => a + r[1], 0); if (tot <= 0) return o;
+    const idx = rows.map((r, i) => i).sort((a, b) => rows[b][1] - rows[a][1] || a - b); let c = 0;
+    o.items = idx.map((i) => { c += rows[i][1]; return { name: rows[i][0], v: rows[i][1], pct: rows[i][1] / tot * 100, cum: c / tot * 100 }; });
+    o.items[o.items.length - 1].cum = 100; o.total = tot; o.valid = true;
+    o.n80 = o.items.findIndex((it) => it.cum >= 80 - 1e-9) + 1; return o;
+  }
+  return { parse, pareto };
+})();
+/*ENDCALC*/
+const $ = (i) => document.getElementById(i);
+const f1 = (x) => x.toFixed(1).replace('.', ',');
+const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+function calc() {
+  const r = CALC.pareto(CALC.parse($('dt').value));
+  if (!r.valid) { $('kp').innerHTML = '<div class="kpi flag">Entradas no válidas (nombre, valor ≥ 0; total > 0)</div>'; $('c1').innerHTML = ''; $('tb').innerHTML = ''; return; }
+  $('kp').innerHTML = '<div class="kpi"><b>' + r.items.length + '</b>causas</div><div class="kpi"><b>' + f1(r.total).replace(',0', '') + '</b>total</div><div class="kpi"><b>' + r.n80 + ' de ' + r.items.length + '</b>causas hasta alcanzar el 80 % (' + f1(r.items[r.n80 - 1].cum) + ' %)</div>';
+  const W = 700, H = 220, X0 = 60, Y0 = 15, N = r.items.length, bw = W / N, mx = r.items[0].v || 1, py = (v) => Y0 + H - v / mx * H, pc = (p) => Y0 + H - p / 100 * H;
+  let o = '<rect width="860" height="300" fill="#fff"/><line x1="' + X0 + '" y1="' + (Y0 + H) + '" x2="' + (X0 + W) + '" y2="' + (Y0 + H) + '" stroke="#999"/><line x1="' + X0 + '" y1="' + Y0 + '" x2="' + X0 + '" y2="' + (Y0 + H) + '" stroke="#999"/><line x1="' + (X0 + W) + '" y1="' + Y0 + '" x2="' + (X0 + W) + '" y2="' + (Y0 + H) + '" stroke="#999"/>';
+  o += '<line x1="' + X0 + '" y1="' + pc(80).toFixed(1) + '" x2="' + (X0 + W) + '" y2="' + pc(80).toFixed(1) + '" stroke="#8a1f11" stroke-dasharray="5"/><text x="' + (X0 + W + 4) + '" y="' + (pc(80) + 4).toFixed(1) + '" fill="#8a1f11" font-size="10">80 %</text>';
+  r.items.forEach((it, i) => { o += '<rect x="' + (X0 + i * bw + 3).toFixed(1) + '" y="' + py(it.v).toFixed(1) + '" width="' + (bw - 6).toFixed(1) + '" height="' + (Y0 + H - py(it.v)).toFixed(1) + '" fill="' + (i < r.n80 ? '#00857c' : '#9fb3c8') + '"/><text x="' + (X0 + i * bw + bw / 2).toFixed(1) + '" y="' + (Y0 + H + 14) + '" text-anchor="middle" font-size="10">' + esc(it.name.length > 16 ? it.name.slice(0, 15) + '…' : it.name) + '</text>'; });
+  o += '<polyline fill="none" stroke="#14213d" points="' + r.items.map((it, i) => (X0 + i * bw + bw / 2).toFixed(1) + ',' + pc(it.cum).toFixed(1)).join(' ') + '"/>';
+  r.items.forEach((it, i) => { o += '<circle cx="' + (X0 + i * bw + bw / 2).toFixed(1) + '" cy="' + pc(it.cum).toFixed(1) + '" r="3.5" fill="#14213d"/>'; });
+  o += '<text x="4" y="' + (Y0 + 8) + '">' + f1(mx).replace(',0', '') + '</text><text x="4" y="' + (Y0 + H) + '">0</text><text x="' + (X0 + W + 4) + '" y="' + (Y0 + 8) + '">100 %</text><text x="' + (X0 + W + 4) + '" y="' + (Y0 + H) + '">0 %</text><text x="' + X0 + '" y="' + (Y0 + H + 36) + '" fill="#5c6b80">barras verdes = causas hasta cruzar el 80 % acumulado</text>';
+  $('c1').innerHTML = o;
+  $('tb').innerHTML = '<tr><th>#</th><th>Causa</th><th>Valor</th><th>%</th><th>% acumulado</th></tr>' + r.items.map((it, i) => '<tr><td>' + (i + 1) + '</td><td>' + esc(it.name) + '</td><td>' + f1(it.v).replace(',0', '') + '</td><td>' + f1(it.pct) + '</td><td>' + f1(it.cum) + '</td></tr>').join('');
+}
+calc();
+</script></body></html>

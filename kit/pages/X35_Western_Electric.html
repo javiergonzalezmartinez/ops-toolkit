@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X35 · Reglas de Western Electric</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td:first-child input{min-width:170px}td input{width:100%;font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px}td.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+@media print{header button{display:none}body{background:#fff}}
+td:first-child input{min-width:80px}.row{display:flex;gap:14px;flex-wrap:wrap}.row label{display:flex;flex-direction:column;font-size:11px;color:#5c6b80}.row input{font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px;width:130px}select{font:inherit}td input[type=date]{min-width:125px}
+.m td{text-align:center;padding:6px;border:1px solid #fff;font-weight:600}.m th{text-align:center}select{margin-left:8px}</style></head><body>
+<header><h1>X35 · Reglas de Western Electric sobre una serie (ES / EN)</h1><button onclick="calc()">Calcular / Calculate</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data (σ and difference are invented). Calculated in this page, nothing is sent anywhere. σ must come from your own earlier data; if it is a guess, the result is a guess.</div>
+<main>
+<div class="card"><h2>Entradas / Inputs</h2><div class="row">
+<label>Línea central / centre<input id="c" type="number" value="10" step="any" oninput="calc()"></label>
+<label>σ (desviación de lo que se grafica) / sigma<input id="s" type="number" value="0.2" step="any" oninput="calc()"></label></div>
+<p class="src">Un valor por línea, en orden. / One value per line, in order.</p>
+<textarea id="dt" rows="9" style="width:100%;font:12px monospace" oninput="calc()">10.05
+10.2
+9.9
+10.1
+10.0
+10.45
+10.5
+10.1
+10.7
+10.62
+10.8
+10.1
+10.15
+10.2
+10.05
+10.1
+10.3
+10.12
+9.1
+10.0</textarea></div>
+<div class="card"><h2>Resultado / Result</h2><div class="kpis" id="kp"></div>
+<p class="src">Método (Wikipedia "Western Electric rules", leída 2 oct 2026): zonas C (dentro de 1σ), B (1σ a 2σ) y A (2σ a 3σ) a cada lado de la línea central. Regla 1: un punto a más de 3σ. Regla 2: dos de tres puntos consecutivos a más de 2σ, del mismo lado. Regla 3: cuatro de cinco puntos consecutivos a más de 1σ, del mismo lado. Regla 4: ocho puntos consecutivos del mismo lado de la línea central. Decisiones mías al implementarlo, no de la página: se marca el punto que completa la regla; en las reglas 2 y 3 el punto marcado debe ser él mismo uno de los que superan el umbral; en la regla 4 un punto exactamente en la línea central no cuenta como de ningún lado. Los puntos marcados siguen marcándose mientras la ventana cumpla la regla. / Western Electric zone rules, flagged at the completing point.</p></div>
+<div class="card"><h2>Serie con zonas / Series with zones</h2><svg id="ch" width="860" height="320" font-size="11"></svg></div>
+<div class="note">Límites / Limits: aplicar varias reglas a la vez sube la tasa de falsas alarmas (Wikipedia avisa de que siempre hay falsos positivos; aquí no se calcula cuánto); la σ y la línea central las pones tú y, si son estimaciones, las zonas heredan su error; una señal justifica investigar, no prueba una causa. / More rules mean more false alarms; sigma and centre are yours.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  const isn = (x) => typeof x === 'number' && isFinite(x);
+  function parse(t) { return String(t).split(/\n/).map((l) => l.trim()).filter((l) => l.length).map((l) => parseFloat(l.replace(',', '.'))); }
+  function rules(x, c, s) {
+    const o = { valid: false };
+    if (!x.length || x.some((v) => !isn(v)) || !isn(c) || !isn(s) || s <= 0) return o;
+    const z = x.map((v) => (v - c) / s), r = { 1: [], 2: [], 3: [], 4: [] };
+    for (let i = 0; i < z.length; i++) {
+      if (Math.abs(z[i]) > 3) r[1].push(i + 1);
+      let f2 = false, f3 = false, f4 = false;
+      [1, -1].forEach((sd) => {
+        if (i >= 2 && sd * z[i] > 2 && [i - 2, i - 1, i].filter((j) => sd * z[j] > 2).length >= 2) f2 = true;
+        if (i >= 4 && sd * z[i] > 1 && [i - 4, i - 3, i - 2, i - 1, i].filter((j) => sd * z[j] > 1).length >= 4) f3 = true;
+        if (i >= 7) { let all = true; for (let j = i - 7; j <= i; j++) if (!(sd * z[j] > 0)) all = false; if (all) f4 = true; }
+      });
+      if (f2) r[2].push(i + 1); if (f3) r[3].push(i + 1); if (f4) r[4].push(i + 1);
+    }
+    o.valid = true; o.z = z; o.rules = r; o.any = [...new Set([].concat(r[1], r[2], r[3], r[4]))].sort((a, b) => a - b); return o;
+  }
+  return { parse, rules };
+})();
+/*ENDCALC*/
+const $ = (i) => document.getElementById(i);
+function calc() {
+  const c = parseFloat($('c').value), sg = parseFloat($('s').value), x = CALC.parse($('dt').value), r = CALC.rules(x, c, sg);
+  const nm = { 1: 'Regla 1 (más de 3σ)', 2: 'Regla 2 (2 de 3 más de 2σ)', 3: 'Regla 3 (4 de 5 más de 1σ)', 4: 'Regla 4 (8 del mismo lado)' };
+  $('kp').innerHTML = !r.valid ? '<div class="kpi flag">Entradas no válidas</div>' : '<div class="kpi"><b>' + x.length + '</b>puntos</div>' + [1, 2, 3, 4].map((k) => '<div class="kpi' + (r.rules[k].length ? ' flag' : '') + '"><b>' + (r.rules[k].length ? r.rules[k].join(', ') : 'ninguno') + '</b>' + nm[k] + '</div>').join('');
+  let o = '<rect width="860" height="320" fill="#fff"/>';
+  if (r.valid) {
+    const W = 740, H = 250, X0 = 60, Y0 = 15, N = x.length, zmax = Math.max(3.4, Math.max.apply(null, r.z.map(Math.abs)) * 1.05), px = (i) => X0 + (N === 1 ? W / 2 : i / (N - 1) * W), py = (v) => Y0 + H / 2 - v / zmax * (H / 2);
+    [[3, 2, '#f6d5d0'], [2, 1, '#fbecc8'], [1, -1, '#e3f1e6'], [-1, -2, '#fbecc8'], [-2, -3, '#f6d5d0']].forEach((b) => { o += '<rect x="' + X0 + '" y="' + py(b[0]).toFixed(1) + '" width="' + W + '" height="' + (py(b[1]) - py(b[0])).toFixed(1) + '" fill="' + b[2] + '"/>'; });
+    [3, 2, 1, 0, -1, -2, -3].forEach((k) => { o += '<line x1="' + X0 + '" y1="' + py(k).toFixed(1) + '" x2="' + (X0 + W) + '" y2="' + py(k).toFixed(1) + '" stroke="' + (k === 0 ? '#00857c' : Math.abs(k) === 3 ? '#8a1f11' : '#c9d1db') + '"/><text x="' + (X0 + W + 4) + '" y="' + (py(k) + 4).toFixed(1) + '">' + (k > 0 ? '+' : '') + k + 'σ</text>'; });
+    o += '<polyline fill="none" stroke="#14213d" points="' + r.z.map((v, i) => px(i).toFixed(1) + ',' + py(Math.max(-zmax, Math.min(zmax, v))).toFixed(1)).join(' ') + '"/>';
+    r.z.forEach((v, i) => { const hit = r.any.indexOf(i + 1) >= 0; o += '<circle cx="' + px(i).toFixed(1) + '" cy="' + py(Math.max(-zmax, Math.min(zmax, v))).toFixed(1) + '" r="4" fill="' + (hit ? '#c0392b' : '#14213d') + '"/>'; });
+    o += '<text x="' + X0 + '" y="' + (Y0 + H + 18) + '">punto 1</text><text x="' + (X0 + W - 60) + '" y="' + (Y0 + H + 18) + '">punto ' + N + '</text><text x="' + X0 + '" y="' + (Y0 + H + 40) + '">Fondo: zonas C (verde), B (amarillo), A (rojo). Puntos rojos = marcados por alguna regla.</text>';
+  }
+  $('ch').innerHTML = o;
+}
+calc();
+</script></body></html>

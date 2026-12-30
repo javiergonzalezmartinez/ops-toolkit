@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X62 · Bloques en diseños 2^k</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+svg{max-width:100%;height:auto;display:block}
+select{font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px;margin-left:8px}
+.row{display:flex;gap:14px;flex-wrap:wrap;align-items:center}.row label{display:flex;flex-direction:column;font-size:11px;color:#5c6b80}
+@media print{header button{display:none}body{background:#fff}}</style></head><body>
+<header><h1>X62 · Bloques en diseños 2^k: repartir las combinaciones sin confundir un efecto principal (ES / EN)</h1><button onclick="calc()">Calcular / Calculate</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos didácticos publicados</b> — no datos de cliente: la página construye diseños (no analiza respuestas) y reproduce, como ejemplos por defecto, las asignaciones a bloques resueltas en la lección 7 de Penn State STAT 503. Fuente: Penn State STAT 503, lección 7 «Confounding and Blocking in 2^k Factorial Designs», online.stat.psu.edu/stat503/lesson/7. Calculado en esta página, no se envía nada. / <b>Published didactic example data</b> — not customer data: the page builds designs (it does not analyse responses) and reproduces, as default examples, the block assignments worked out in Penn State STAT 503 lesson 7. Source: Penn State STAT 503, lesson 7 "Confounding and Blocking in 2^k Factorial Designs", online.stat.psu.edu/stat503/lesson/7. Calculated in this page, nothing is sent anywhere.</div>
+<main>
+<div class="card"><h2>Entradas / Inputs</h2><div class="row">
+<label>Número de factores k (2 a 5) / factors<select id="k" onchange="fillEff();calc()"><option>2</option><option selected>3</option><option>4</option><option>5</option></select></label>
+<label>Primer efecto a confundir / first effect to confound<select id="e1" onchange="calc()"></select></label>
+<label>Segundo efecto (opcional: 4 bloques) / second (optional)<select id="e2" onchange="calc()"></select></label>
+</div>
+<p class="src">Regla de la fuente: confundir el efecto que menos interese, normalmente la interacción de mayor orden. Con un efecto elegido se obtienen 2 bloques; con dos, 4 bloques, y entonces también queda confundida su interacción generalizada. / Source rule: confound the effect you care least about, usually the highest-order interaction. One chosen effect gives 2 blocks; two give 4 blocks, and their generalized interaction is confounded too.</p></div>
+<div class="card"><h2>Resultado / Result</h2><div class="kpis" id="kp"></div>
+<table id="at" style="margin-top:8px"></table>
+<p class="src">Método (Penn State STAT 503, lección 7, apartados 7.1 y 7.2, leídos 5 nov 2026): cada combinación de tratamientos toma el signo + o − en cada efecto elegido según el producto de sus letras; las combinaciones con el mismo patrón de signos forman un bloque. Con dos efectos elegidos, la interacción generalizada (diferencia simétrica de letras: ABC × AB = C) también queda confundida con los bloques — si es un efecto principal, la página avisa. Sus ejemplos resueltos (2² confundiendo AB; 2³ confundiendo ABC en 2 bloques de 4; 2³ confundiendo AB y AC en 4 bloques de 2) están en las pruebas. La numeración de bloques es mía (patrón − antes que +; la fuente numera distinto en 7.1 y 7.2). / Each treatment combination takes sign + or − on each chosen effect; combinations sharing the sign pattern form a block. With two chosen effects their generalized interaction (symmetric difference of letters) is confounded as well — the page warns if it is a main effect. The source's worked examples are in the tests. Block numbering is mine.</p></div>
+<div class="card"><h2>Asignación a bloques / Block assignment</h2><svg id="ch" viewBox="0 0 860 300" font-size="11"></svg>
+<p class="src">Cada columna es un bloque; cada celda, una combinación de tratamientos (notación de Yates: letra presente = nivel alto). / Each column is a block; each cell a treatment combination (Yates notation: letter present = high level).</p></div>
+<div class="note">Límites / Limits: esto es construcción del diseño, no análisis de respuestas; el efecto confundido con los bloques no se puede estimar separado del efecto bloque; conviene confundir interacciones de orden alto y comprobar siempre las interacciones generalizadas antes de correr el experimento; con más de dos efectos definidores (8 o más bloques) la confusión crece rápido — esta página se limita a 2 o 4 bloques; el orden de bloques y de corridas dentro de bloque debe aleatorizarse (no incluido). / This is design construction, not response analysis; an effect confounded with blocks cannot be estimated apart from the block effect; confound high-order interactions and always check generalized interactions before running; more than two defining effects (8+ blocks) is out of scope; block and run order should be randomized (not included).</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  const LETTERS = 'ABCDE';
+  function normEffect(s) {
+    if (typeof s !== 'string' || !s.length) return null;
+    const u = s.toUpperCase().split('');
+    if (u.some((c) => LETTERS.indexOf(c) < 0)) return null;
+    if (new Set(u).size !== u.length) return null;
+    return u.sort().join('');
+  }
+  function effects(k) {
+    const out = [];
+    const n = 1 << k;
+    for (let m = 1; m < n; m++) {
+      let s = '';
+      for (let i = 0; i < k; i++) if (m & (1 << i)) s += LETTERS[i];
+      out.push(s);
+    }
+    return out.sort((a, b) => a.length - b.length || (a < b ? -1 : 1));
+  }
+  function genInt(a, b) {
+    const s = new Set(a.split(''));
+    for (const c of b.split('')) { if (s.has(c)) s.delete(c); else s.add(c); }
+    return Array.from(s).sort().join('');
+  }
+  function confounded(chosen) {
+    const set = new Set(chosen);
+    let grew = true;
+    while (grew) {
+      grew = false;
+      const arr = Array.from(set);
+      for (let i = 0; i < arr.length; i++) for (let j = i + 1; j < arr.length; j++) {
+        const g = genInt(arr[i], arr[j]);
+        if (g && !set.has(g)) { set.add(g); grew = true; }
+      }
+    }
+    return Array.from(set).sort((a, b) => a.length - b.length || (a < b ? -1 : 1));
+  }
+  function treatments(k) {
+    const out = [];
+    const n = 1 << k;
+    for (let m = 0; m < n; m++) {
+      let s = '';
+      for (let i = 0; i < k; i++) if (m & (1 << i)) s += LETTERS[i].toLowerCase();
+      out.push(s || '(1)');
+    }
+    return out;
+  }
+  function sign(trt, eff) {
+    let p = 1;
+    for (const c of eff.split('')) p *= trt.indexOf(c.toLowerCase()) >= 0 ? 1 : -1;
+    return p;
+  }
+  function design(k, chosenRaw) {
+    if (!Number.isInteger(k) || k < 2 || k > 5) return { ok: false };
+    const valid = effects(k);
+    const chosen = [];
+    for (const r of chosenRaw) {
+      if (r === null || r === undefined || r === '') continue;
+      const e = normEffect(r);
+      if (!e || valid.indexOf(e) < 0 || chosen.indexOf(e) >= 0) return { ok: false };
+      chosen.push(e);
+    }
+    if (chosen.length < 1 || chosen.length > 2) return { ok: false };
+    const conf = confounded(chosen);
+    const gen = conf.filter((e) => chosen.indexOf(e) < 0);
+    const mainConf = conf.filter((e) => e.length === 1);
+    const byKey = new Map();
+    for (const t of treatments(k)) {
+      const key = chosen.map((e) => (sign(t, e) > 0 ? '+' : '-')).join('');
+      if (!byKey.has(key)) byKey.set(key, []);
+      byKey.get(key).push(t);
+    }
+    const keys = Array.from(byKey.keys()).sort((a, b) => a.replace(/-/g, '0').replace(/\+/g, '1').localeCompare(b.replace(/-/g, '0').replace(/\+/g, '1'))); // '-' pattern first
+    return {
+      ok: true, k, chosen, confounded: conf, generalized: gen, mainConfounded: mainConf,
+      blocks: keys.map((key, i) => ({ n: i + 1, signs: key, treatments: byKey.get(key) }))
+    };
+  }
+  return { normEffect, effects, genInt, confounded, treatments, sign, design };
+})();
+/*ENDCALC*/
+const $ = (i) => document.getElementById(i);
+function fillEff() {
+  const k = +$('k').value, eff = CALC.effects(k);
+  const keep1 = $('e1').value, keep2 = $('e2').value;
+  $('e1').innerHTML = eff.map((e) => `<option${e === keep1 ? ' selected' : ''}>${e}</option>`).join('');
+  $('e2').innerHTML = '<option value="">—</option>' + eff.map((e) => `<option${e === keep2 ? ' selected' : ''}>${e}</option>`).join('');
+  if (!keep1 || eff.indexOf(keep1) < 0) $('e1').value = eff[eff.length - 1]; // highest-order interaction
+}
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+function calc() {
+  const k = +$('k').value, d = CALC.design(k, [$('e1').value, $('e2').value]);
+  if (!d.ok) { $('kp').innerHTML = '<div class="kpi"><b class="flag">Entrada no válida / invalid input</b></div>'; $('at').innerHTML = ''; $('ch').innerHTML = ''; return; }
+  $('kp').innerHTML = `<div class="kpi">Combinaciones / runs<b>${1 << d.k}</b></div><div class="kpi">Bloques / blocks<b>${d.blocks.length}</b></div><div class="kpi">Efectos confundidos / confounded<b>${d.confounded.length}</b></div>`;
+  let rows = `<tr><th>Efecto / effect</th><th>Origen / origin</th><th>¿Principal? / main?</th></tr>` + d.confounded.map((e) => `<tr><td>${esc(e)}</td><td>${d.generalized.indexOf(e) >= 0 ? 'interacción generalizada de los elegidos / generalized interaction of the chosen' : 'elegido / chosen'}</td><td>${e.length === 1 ? '<span class="flag">SÍ: no se puede estimar aparte del bloque / YES: not estimable apart from blocks</span>' : '<span class="ok">no</span>'}</td></tr>`).join('');
+  $('at').innerHTML = rows;
+  const per = d.blocks[0].treatments.length, cw = 150, chh = 34, x0 = 30, y0 = 46, pad = 18;
+  const W = Math.max(860, x0 + d.blocks.length * (cw + pad) + 20), H = y0 + per * chh + 60;
+  $('ch').setAttribute('viewBox', `0 0 ${W} ${H}`);
+  let s = '';
+  d.blocks.forEach((b, i) => {
+    const x = x0 + i * (cw + pad);
+    s += `<rect x="${x}" y="${y0 - 26}" width="${cw}" height="${22}" fill="#0b1226" rx="3"/><text x="${x + cw / 2}" y="${y0 - 11}" text-anchor="middle" fill="#fff" font-weight="600">Bloque ${b.n} · ${esc(b.signs.split('').join(' '))}</text>`;
+    b.treatments.forEach((t, j) => {
+      const y = y0 + j * chh;
+      s += `<rect x="${x}" y="${y}" width="${cw}" height="${chh - 5}" fill="${j % 2 ? '#e8eefb' : '#f6f8fb'}" stroke="#c9d1db" rx="3"/><text x="${x + cw / 2}" y="${y + (chh - 5) / 2 + 4}" text-anchor="middle" font-weight="600">${esc(t)}</text>`;
+    });
+    s += `<text x="${x + cw / 2}" y="${y0 + per * chh + 16}" text-anchor="middle" fill="#5c6b80">${esc(d.chosen.map((e, q) => e + ' ' + b.signs[q]).join(', '))}</text>`;
+  });
+  $('ch').innerHTML = s;
+}
+fillEff(); calc();
+</script>
+</body></html>

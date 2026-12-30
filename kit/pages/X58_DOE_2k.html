@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X58 · DOE factorial 2^k</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+svg{max-width:100%;height:auto;display:block}
+@media print{header button{display:none}body{background:#fff}}
+textarea{width:100%;font:12px ui-monospace,monospace;border:1px solid #c9d1db;border-radius:3px;padding:5px}
+select{font:12px system-ui,sans-serif;padding:2px 4px}</style></head><body>
+<header><h1>X58 · DOE factorial 2^k: ¿qué factores e interacciones mueven la respuesta? (ES / EN)</h1><button onclick="calc()">Calcular / Calculate</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos didácticos publicados</b> — no datos de cliente: las 16 corridas de planta piloto del curso PSU STAT 503, lección 6.3 (ejemplo 6-2 de Montgomery). Fuente: PSU STAT 503, online.stat.psu.edu/stat503. Calculado en esta página, no se envía nada. / <b>Published didactic example data</b> — not customer data: the 16 pilot-plant runs of PSU STAT 503 lesson 6.3 (Montgomery example 6-2). Source: PSU STAT 503, online.stat.psu.edu/stat503. Calculated in this page, nothing is sent anywhere.</div>
+<main>
+<div class="card"><h2>Entradas / Inputs</h2>
+<label class="src" style="display:block">Número de factores k (2 a 4) y una línea por corrida: niveles codificados (− / +) y la respuesta al final, separados por espacios, comas o «|». Hacen falta las 2^k combinaciones, una réplica, en cualquier orden. / Number of factors k (2 to 4), one line per run: coded levels (− / +) then the response. All 2^k combinations, single replicate, any order.</label>
+<p style="margin:6px 0">k = <select id="selk" onchange="calc()"><option>2</option><option>3</option><option selected>4</option></select> <span class="src">(ejemplo 2^4 = 16 corridas / the example has 2^4 = 16 runs)</span></p>
+<textarea id="tb" rows="9" oninput="calc()">- - - - | 45
++ - - - | 71
+- + - - | 48
++ + - - | 65
+- - + - | 68
++ - + - | 60
+- + + - | 80
++ + + - | 65
+- - - + | 43
++ - - + | 100
+- + - + | 45
++ + - + | 104
+- - + + | 75
++ - + + | 86
+- + + + | 70
++ + + + | 96</textarea>
+<p class="src">Ejemplo: tasa de filtración de una resina (gal/h) con A = temperatura, B = presión, C = relación molar y D = velocidad de agitación. / Filtration rate of a resin with A = temperature, B = pressure, C = mole ratio, D = stirring rate.</p></div>
+<div class="card"><h2>Efectos / Effects</h2><div class="kpis" id="kp"></div>
+<table id="at" style="margin-top:8px"></table>
+<p class="src">Método (PSU STAT 503, lección 6.3 «Unreplicated 2^k Factorial Designs», leída 29 oct 2026; conceptos de diseño del NIST e-Handbook 5.3.3.3, leído 29 oct 2026): con niveles codificados ±1, efecto = contraste / (N/2) y SS = contraste² / N; su ejemplo (media 70,0625, SST 5.730,94 y efectos A = 21,625, C = 9,875, D = 14,625, AC = −18,125, AD = 16,625) está en las pruebas, igual que su modelo reducido (SSE = 195,125, 10 gl). / Effect = contrast/(N/2), SS = contrast²/N; the published values are in the tests.</p></div>
+<div class="card"><h2>Modelo reducido / Reduced model</h2>
+<p class="src">Marca los términos activos. El error se estima con la SS de los términos descartados (la fuente hace lo mismo: sin réplica no hay error puro hasta retirar términos). / Tick the active terms. Error is estimated from the dropped terms' SS (no pure error with a single replicate until terms are dropped).</p>
+<div id="ck"></div><div class="kpis" id="km" style="margin-top:6px"></div>
+<p class="src" id="eq"></p></div>
+<div class="card"><h2>Efectos ordenados / Ranked effects</h2><svg id="ch" viewBox="0 0 860 260" font-size="11"></svg></div>
+<div class="card"><h2>Gráfico normal de efectos / Normal plot of effects</h2><svg id="np" viewBox="0 0 860 300" font-size="11"></svg>
+<p class="src">Efectos frente a cuantiles normales (i − 0,5)/m; los que se alejan de la recta destacan, como en el gráfico de la fuente. / Effects vs normal quantiles (i − 0.5)/m; points off the line stand out, as in the source's plot.</p></div>
+<div class="note">Límites / Limits: con una sola réplica las F y los p salen del error estimado con los términos descartados y, tras seleccionar mirando los datos, son orientativos (la propia fuente avisa de que esos p no son fiables al haber «pescado» el modelo); los niveles deben estar codificados a ±1 (con niveles reales, codifica primero); la estructura alias no existe aquí (factorial completo) pero sí en fracciones; los efectos son diferencias de medias en las unidades de la respuesta, no causalidad probada fuera del rango ensayado. / Single replicate: F and p come from the pooled dropped terms and are indicative after data-driven selection; code levels to ±1 first.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  const isn = (x) => typeof x === 'number' && isFinite(x);
+  function erfc(x) { const z = Math.abs(x), t = 1 / (1 + 0.5 * z); const r = t * Math.exp(-z * z - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277))))))))); return x >= 0 ? r : 2 - r; }
+  const ncdf = (z) => 0.5 * erfc(-z / Math.SQRT2);
+  // Acklam's inverse normal CDF (max |error| ~1.15e-9 in the central region)
+  function nppf(p) {
+    if (!(p > 0 && p < 1)) return NaN;
+    const a = [-3.969683028665376e1, 2.209460984245205e2, -2.759285104469687e2, 1.383577518672690e2, -3.066479806614716e1, 2.506628277459239e0];
+    const b = [-5.447609879822406e1, 1.615858368580409e2, -1.556989798598866e2, 6.680131188771972e1, -1.328068155288572e1];
+    const c = [-7.784894002430293e-3, -3.223964580411365e-1, -2.400758277161838e0, -2.549732539343734e0, 4.374664141464968e0, 2.938163982698783e0];
+    const d = [7.784695709041462e-3, 3.224671290700398e-1, 2.445134137142996e0, 3.754408661907416e0];
+    const plow = 0.02425, phigh = 1 - plow;
+    let q, r;
+    if (p < plow) { q = Math.sqrt(-2 * Math.log(p)); return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1); }
+    if (p <= phigh) { q = p - 0.5; r = q * q; return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1); }
+    q = Math.sqrt(-2 * Math.log(1 - p)); return -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1);
+  }
+  function lgam(x) { const c = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.1208650973866179e-2, -0.5395239384953e-5]; let y = x, t = x + 5.5; t -= (x + 0.5) * Math.log(t); let s = 1.000000000190015; for (let j = 0; j < 6; j++) s += c[j] / ++y; return -t + Math.log(2.5066282746310005 * s / x); }
+  function betacf(a, b, x) { const MAXIT = 300, EPS = 3e-16, FPMIN = 1e-300; let qab = a + b, qap = a + 1, qam = a - 1, c = 1, d = 1 - qab * x / qap; if (Math.abs(d) < FPMIN) d = FPMIN; d = 1 / d; let h = d; for (let m = 1; m <= MAXIT; m++) { const m2 = 2 * m; let aa = m * (b - m) * x / ((qam + m2) * (a + m2)); d = 1 + aa * d; if (Math.abs(d) < FPMIN) d = FPMIN; c = 1 + aa / c; if (Math.abs(c) < FPMIN) c = FPMIN; d = 1 / d; h *= d * c; aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2)); d = 1 + aa * d; if (Math.abs(d) < FPMIN) d = FPMIN; c = 1 + aa / c; if (Math.abs(c) < FPMIN) c = FPMIN; d = 1 / d; const del = d * c; h *= del; if (Math.abs(del - 1) < EPS) break; } return h; }
+  function ibeta(x, a, b) { if (x <= 0) return 0; if (x >= 1) return 1; const bt = Math.exp(lgam(a + b) - lgam(a) - lgam(b) + a * Math.log(x) + b * Math.log(1 - x)); return x < (a + 1) / (a + b + 2) ? bt * betacf(a, b, x) / a : 1 - bt * betacf(b, a, 1 - x) / b; }
+  function fsf(f, d1, d2) { if (f <= 0) return 1; return ibeta(d2 / (d2 + d1 * f), d2 / 2, d1 / 2); }
+  function parseLine(l) {
+    const p = l.split(/[\s,;|]+/).filter((x) => x.length);
+    if (p.length < 2) return null;
+    const y = Number(p[p.length - 1]);
+    if (!isn(y)) return null;
+    const signs = [];
+    for (let i = 0; i < p.length - 1; i++) {
+      const t = p[i];
+      if (t === '+' || t === '+1' || t === '1') signs.push(1);
+      else if (t === '-' || t === '-1' || t === '−') signs.push(-1);
+      else return null;
+    }
+    return { signs, y };
+  }
+  // full 2^k single-replicate analysis; runs: array of {signs, y}
+  function doe(k, runs) {
+    const N = Math.pow(2, k);
+    if (!(k >= 2 && k <= 4)) return { ok: false };
+    if (!runs.length || runs.length !== N) return { ok: false, N };
+    const seen = {};
+    for (const r of runs) {
+      if (!r || !Array.isArray(r.signs) || r.signs.length !== k || !isn(r.y)) return { ok: false, N };
+      if (r.signs.some((s) => s !== 1 && s !== -1)) return { ok: false, N };
+      const key = r.signs.join(',');
+      if (seen[key]) return { ok: false, N };
+      seen[key] = 1;
+    }
+    const mean = runs.reduce((a, r) => a + r.y, 0) / N;
+    const SST = runs.reduce((a, r) => a + (r.y - mean) * (r.y - mean), 0);
+    const terms = [];
+    const names = 'ABCDEFGH'.split('');
+    const combos = [];
+    for (let w = 1; w <= k; w++) {
+      const rec = (start, acc) => { if (acc.length === w) { combos.push(acc.slice()); return; } for (let i = start; i < k; i++) { acc.push(i); rec(i + 1, acc); acc.pop(); } };
+      rec(0, []);
+    }
+    for (const c of combos) {
+      let ct = 0;
+      for (const r of runs) { let s = 1; for (const i of c) s *= r.signs[i]; ct += s * r.y; }
+      terms.push({ name: c.map((i) => names[i]).join(''), idxs: c, effect: ct / (N / 2), coef: ct / N, ss: (ct * ct) / N, pct: SST > 0 ? (ct * ct) / N / SST : 0 });
+    }
+    return { ok: true, k, N, mean, SST, terms };
+  }
+  // reduced model: active = array of term names kept; error from dropped terms
+  function model(d, active) {
+    if (!d.ok) return { ok: false };
+    const act = d.terms.filter((t) => active.indexOf(t.name) >= 0);
+    const sse = d.SST - act.reduce((a, t) => a + t.ss, 0);
+    const dfRes = d.N - 1 - act.length;
+    const out = { ok: dfRes > 0, sse, dfRes, msRes: dfRes > 0 ? sse / dfRes : NaN, mean: d.mean, terms: [] };
+    for (const t of act) {
+      const F = out.msRes > 0 ? t.ss / out.msRes : NaN;
+      out.terms.push({ name: t.name, effect: t.effect, coef: t.coef, ss: t.ss, F, p: isn(F) ? fsf(F, 1, dfRes) : NaN });
+    }
+    return out;
+  }
+  // normal scores for m effects: quantiles (i - 0.5)/m
+  function nscores(m) { const q = []; for (let i = 0; i < m; i++) q.push(nppf((i + 0.5) / m)); return q; }
+  function parseAll(t, k) {
+    const lines = String(t).split(/\n/).map((l) => l.trim()).filter((l) => l.length);
+    const runs = [];
+    for (const l of lines) { const r = parseLine(l); if (!r) return { ok: false }; runs.push(r); }
+    return { ok: true, runs, k };
+  }
+  return { ncdf, nppf, fsf, ibeta, doe, model, nscores, parseAll };
+})();
+/*ENDCALC*/
+const $ = (id) => document.getElementById(id);
+const f2 = (x) => isn(x) ? x.toLocaleString('es-ES', { maximumFractionDigits: 2, minimumFractionDigits: 2 }) : '—';
+const f3 = (x) => isn(x) ? x.toLocaleString('es-ES', { maximumFractionDigits: 3, minimumFractionDigits: 3 }) : '—';
+const fp = (p) => !isn(p) ? '—' : p < 0.0001 ? '< 0,0001' : p.toLocaleString('es-ES', { maximumFractionDigits: 4 });
+const isn = (x) => typeof x === 'number' && isFinite(x);
+let LAST = null, ACTIVE = ['A', 'C', 'D', 'AC', 'AD'];
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+function calc() {
+  const k = Number($('selk').value);
+  const pr = CALC.parseAll($('tb').value, k);
+  if (!pr.ok || !pr.runs.length) { $('kp').innerHTML = '<div class="kpi flag">Entradas no válidas</div>'; $('at').innerHTML = ''; $('ck').innerHTML = ''; $('km').innerHTML = ''; $('eq').textContent = ''; $('ch').innerHTML = ''; $('np').innerHTML = ''; LAST = null; return; }
+  const d = CALC.doe(k, pr.runs);
+  if (!d.ok) { $('kp').innerHTML = '<div class="kpi flag">Se necesitan exactamente 2^k = ' + d.N + ' corridas distintas de ' + k + ' factores</div>'; $('at').innerHTML = ''; $('ck').innerHTML = ''; $('km').innerHTML = ''; $('eq').textContent = ''; $('ch').innerHTML = ''; $('np').innerHTML = ''; LAST = null; return; }
+  LAST = d;
+  ACTIVE = ACTIVE.filter((n) => d.terms.some((t) => t.name === n));
+  if (!ACTIVE.length) ACTIVE = d.terms.slice().sort((a, b) => b.ss - a.ss).slice(0, 1).map((t) => t.name);
+  renderAll();
+}
+function renderAll() {
+  const d = LAST; if (!d) return;
+  $('kp').innerHTML = '<div class="kpi"><b>' + d.N + '</b>corridas (2^' + d.k + ')</div><div class="kpi"><b>' + f3(d.mean) + '</b>media</div><div class="kpi"><b>' + f2(d.SST) + '</b>SST</div>';
+  const rows = d.terms.slice().sort((a, b) => b.ss - a.ss);
+  let h = '<tr><th>Término</th><th class="r">Efecto</th><th class="r">Coef. (ef/2)</th><th class="r">SS</th><th class="r">% SST</th></tr>';
+  for (const t of rows) h += '<tr><td>' + esc(t.name) + '</td><td class="r"' + (Math.abs(t.effect) > 0 && t.pct >= 0.01 ? ' style="font-weight:600"' : '') + '>' + f3(t.effect) + '</td><td class="r">' + f3(t.coef) + '</td><td class="r">' + f2(t.ss) + '</td><td class="r">' + (100 * t.pct).toLocaleString('es-ES', { maximumFractionDigits: 1 }) + ' %</td></tr>';
+  $('at').innerHTML = h;
+  $('ck').innerHTML = d.terms.map((t) => '<label style="margin-right:10px;font-size:12px"><input type="checkbox" data-n="' + esc(t.name) + '"' + (ACTIVE.indexOf(t.name) >= 0 ? ' checked' : '') + ' onchange="tgl(this)"> ' + esc(t.name) + '</label>').join('');
+  const m = CALC.model(d, ACTIVE);
+  if (!m.ok) { $('km').innerHTML = '<div class="kpi flag">Deja al menos 1 gl para el error</div>'; $('eq').textContent = ''; }
+  else {
+    let th = '<tr><th>Término</th><th class="r">SS</th><th class="r">F</th><th class="r">p</th></tr>';
+    for (const t of m.terms) th += '<tr><td>' + esc(t.name) + '</td><td class="r">' + f2(t.ss) + '</td><td class="r">' + f2(t.F) + '</td><td class="r">' + fp(t.p) + '</td></tr>';
+    $('km').innerHTML = '<div class="kpi"><b>' + f2(m.sse) + '</b>SSE (' + m.dfRes + ' gl)</div><div class="kpi"><b>' + f3(m.msRes) + '</b>MS error</div>';
+    $('km').innerHTML += '<table style="margin-top:6px">' + th + '</table>';
+    $('eq').textContent = 'ŷ = ' + f3(m.mean) + m.terms.map((t) => ' ' + (t.coef >= 0 ? '+' : '−') + ' ' + f3(Math.abs(t.coef)) + '·' + t.name.split('').join('·')).join('') + ' (niveles ±1)';
+  }
+  drawBars(rows);
+  drawNP(d);
+}
+function tgl(el) {
+  const n = el.getAttribute('data-n');
+  if (el.checked) { if (ACTIVE.indexOf(n) < 0) ACTIVE.push(n); } else ACTIVE = ACTIVE.filter((x) => x !== n);
+  renderAll();
+}
+function drawBars(rows) {
+  const W = 860, H = 260, ml = 120, mr = 20, mt = 14, mb = 24;
+  const mx = Math.max.apply(null, rows.map((t) => Math.abs(t.effect)).concat([1e-9])) * 1.15;
+  const x0 = ml + (W - ml - mr) / 2, sx = (W - ml - mr) / 2 / mx;
+  const bh = Math.min(16, (H - mt - mb) / rows.length - 2);
+  let s = '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="#fff"/>';
+  s += '<line x1="' + x0 + '" y1="' + mt + '" x2="' + x0 + '" y2="' + (H - mb) + '" stroke="#14213d" stroke-width="1"/>';
+  rows.forEach((t, i) => {
+    const y = mt + i * ((H - mt - mb) / rows.length);
+    const w = Math.abs(t.effect) * sx;
+    const pos = t.effect >= 0;
+    const act = ACTIVE.indexOf(t.name) >= 0;
+    s += '<rect x="' + (pos ? x0 : x0 - w) + '" y="' + y + '" width="' + w + '" height="' + bh + '" fill="' + (act ? (pos ? '#00857c' : '#c98a00') : '#b9c4d1') + '"/>';
+    s += '<text x="' + (ml - 6) + '" y="' + (y + bh - 3) + '" text-anchor="end">' + esc(t.name) + '</text>';
+    s += '<text x="' + (pos ? x0 + w + 4 : x0 - w - 4) + '" y="' + (y + bh - 3) + '" text-anchor="' + (pos ? 'start' : 'end') + '">' + f2(t.effect) + '</text>';
+  });
+  $('ch').innerHTML = s;
+}
+function drawNP(d) {
+  const W = 860, H = 300, ml = 60, mr = 20, mt = 14, mb = 34;
+  const pts = d.terms.map((t) => t.effect).sort((a, b) => a - b);
+  const q = CALC.nscores(pts.length);
+  const xm = Math.max.apply(null, pts.map(Math.abs).concat([1e-9])) * 1.1;
+  const ym = Math.max.apply(null, q.map(Math.abs)) * 1.1;
+  const X = (v) => ml + (v + xm) / (2 * xm) * (W - ml - mr);
+  const Y = (v) => H - mb - (v + ym) / (2 * ym) * (H - mt - mb);
+  let s = '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="#fff"/>';
+  for (let g = -2; g <= 2; g++) { s += '<line x1="' + ml + '" y1="' + Y(g) + '" x2="' + (W - mr) + '" y2="' + Y(g) + '" stroke="#e3e8ee"/>'; s += '<text x="' + (ml - 6) + '" y="' + (Y(g) + 3) + '" text-anchor="end" fill="#5c6b80">' + g + '</text>'; }
+  // reference line through the middle of the distribution (least squares on the central points)
+  const cp = pts.map((v, i) => [q[i], v]).filter((p) => Math.abs(p[0]) <= 1.0);
+  let sx = 0, sy = 0, sxx = 0, sxy = 0, n = cp.length;
+  for (const p of cp) { sx += p[0]; sy += p[1]; sxx += p[0] * p[0]; sxy += p[0] * p[1]; }
+  const sl = n > 1 ? (n * sxy - sx * sy) / Math.max(1e-12, n * sxx - sx * sx) : 0;
+  const ic = n > 1 ? (sy - sl * sx) / n : 0;
+  s += '<line x1="' + X(ic + sl * (-ym)) + '" y1="' + Y(-ym) + '" x2="' + X(ic + sl * ym) + '" y2="' + Y(ym) + '" stroke="#b9c4d1" stroke-dasharray="4 3"/>';
+  const lbl = pts.map((v, i) => [v, i]);
+  const sorted = d.terms.slice().sort((a, b) => a.effect - b.effect);
+  sorted.forEach((t, i) => {
+    const act = ACTIVE.indexOf(t.name) >= 0;
+    s += '<circle cx="' + X(t.effect) + '" cy="' + Y(q[i]) + '" r="4" fill="' + (act ? '#8a1f11' : '#14213d') + '"/>';
+    if (act) s += '<text x="' + (X(t.effect) + 7) + '" y="' + (Y(q[i]) + 3) + '" fill="#8a1f11">' + esc(t.name) + '</text>';
+  });
+  s += '<text x="' + ((W + ml) / 2) + '" y="' + (H - 8) + '" text-anchor="middle" fill="#5c6b80">Efecto</text>';
+  s += '<text x="' + ml + '" y="' + (mt - 4) + '" fill="#5c6b80">cuantil normal</text>';
+  $('np').innerHTML = s;
+}
+calc();
+</script>
+</body></html>
