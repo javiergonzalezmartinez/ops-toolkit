@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X07 · Calidad en coste: FPY, RTY y COPQ</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td:first-child input{min-width:170px}td input{width:100%;font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px}td.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+@media print{header button{display:none}body{background:#fff}}
+td:first-child input{min-width:80px}.row{display:flex;gap:14px;flex-wrap:wrap}.row label{display:flex;flex-direction:column;font-size:11px;color:#5c6b80}.row input{font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px;width:130px}select{font:inherit}td input[type=date]{min-width:125px}
+</style></head><body>
+<header><h1>X07 · Calidad en coste: FPY, RTY y COPQ (ES / EN)</h1><button onclick="loadEx()">Cargar ejemplo / Load example</button><button onclick="addRow()">Añadir paso / Add step</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data: units and costs are invented (no real line, product or money). Edit the cells; everything is calculated in this page and nothing is sent anywhere. Not an accounting or cost-of-quality audit.</div>
+<main>
+<div class="card"><h2>Pasos del proceso / Process steps</h2>
+<table id="t"><thead><tr><th>Paso / Step</th><th>Entran / In</th><th>Salen buenas / Out good</th><th>De ellas retrabajadas / of which reworked</th><th>Coste por unidad desechada / Cost per scrapped unit</th><th>Coste por unidad retrabajada / Cost per reworked unit</th><th>Rendimiento / Yield</th><th>FPY</th><th>Desechadas / Scrapped</th><th>COPQ del paso / Step COPQ</th></tr></thead><tbody></tbody></table>
+<p class="src">Definiciones (Wikipedia, leídas 2 oct 2026): "First-pass yield": unidades que salen buenas dividido entre las que entran; con retrabajo, FPY = (salen buenas - retrabajadas) / entran; el ejemplo de 4 pasos (100 entran, 90/80/75/70 salen, 5/0/10/8 retrabajadas) da rendimiento total 0,70 y es el caso de prueba de esta página. "Rolled throughput yield": probabilidad de que una unidad pase todo el proceso sin defecto = producto de los rendimientos de cada paso. "Cost of poor quality": costes que desaparecerían si procesos y productos fueran perfectos. La suma COPQ de abajo (desecho x coste de desecho + retrabajo x coste de retrabajo) es una definición PROPIA y parcial: no incluye costes externos, de reputación ni de inspección. / Own, partial COPQ definition: internal failure only.</p></div>
+<div class="card"><h2>Resumen / Summary</h2><div class="kpis" id="k"></div></div>
+<div class="card"><h2>FPY por paso y COPQ / FPY per step and COPQ</h2><svg id="ch" width="860" height="240" font-size="11"></svg></div>
+<div class="note">Límites / Limits: se supone que las unidades que entran en un paso son las que salen buenas del anterior (se avisa si no coincide); retrabajadas no puede superar a las buenas; datos no enteros o negativos se marcan como inválidos y no se calculan; los costes son datos de ejemplo. / Steps with inconsistent or invalid counts are flagged and excluded from totals.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  const isN = (v) => typeof v === 'number' && isFinite(v) && v >= 0 && Math.floor(v) === v;
+  function step(s) {
+    const o = { valid: false, yield: null, fpy: null, scrapped: null, copq: null };
+    if (!isN(s.inn) || !isN(s.out) || !isN(s.rew) || s.inn === 0 || s.out > s.inn || s.rew > s.out) return o;
+    o.valid = true; o.yield = s.out / s.inn; o.fpy = (s.out - s.rew) / s.inn; o.scrapped = s.inn - s.out;
+    const cs = isFinite(s.cs) && s.cs >= 0 ? s.cs : 0, cr = isFinite(s.cr) && s.cr >= 0 ? s.cr : 0;
+    o.copq = o.scrapped * cs + s.rew * cr; return o;
+  }
+  function summary(ss) {
+    const R = ss.map((s) => Object.assign({ s: s }, step(s))), V = R.filter((x) => x.valid);
+    const prod = (a) => a.length ? a.reduce((p, x) => p * x, 1) : null;
+    const mismatch = []; for (let i = 1; i < ss.length; i++) if (R[i].valid && R[i - 1].valid && ss[i].inn !== ss[i - 1].out) mismatch.push(i);
+    const worst = V.length ? V.reduce((b, x) => x.fpy < b.fpy ? x : b, V[0]) : null;
+    return { steps: R, invalid: R.length - V.length, mismatch: mismatch, fty: prod(V.map((x) => x.yield)), rty: prod(V.map((x) => x.fpy)), copq: V.length ? V.reduce((a, x) => a + x.copq, 0) : null,
+      scrapTotal: V.reduce((a, x) => a + x.scrapped, 0), worst: worst ? worst.s.name : null };
+  }
+  return { step: step, summary: summary };
+})();
+/*ENDCALC*/
+const EX = [['Corte', 100, 90, 5, 12, 4], ['Montaje', 90, 80, 0, 20, 6], ['Soldadura', 80, 75, 10, 35, 9], ['Prueba final', 75, 70, 8, 50, 7]];
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+function addRow(v) {
+  const tb = document.querySelector('#t tbody'), tr = document.createElement('tr'); v = v || ['Paso nuevo', 100, 100, 0, 0, 0];
+  v.forEach((x, i) => { const td = document.createElement('td'), e = document.createElement('input'); if (i > 0) e.type = 'number'; e.value = x; e.oninput = calc; td.appendChild(e); tr.appendChild(td); });
+  for (let i = 0; i < 4; i++) { const td = document.createElement('td'); td.className = 'r'; tr.appendChild(td); }
+  tb.appendChild(tr); calc();
+}
+function loadEx() { document.querySelector('#t tbody').innerHTML = ''; EX.forEach(addRow); }
+const pc = (v) => v === null ? 'n/d' : (v * 100).toFixed(1) + '%';
+function calc() {
+  const trs = Array.from(document.querySelectorAll('#t tbody tr')), ss = trs.map((tr) => { const c = tr.children, n = (i) => c[i].firstChild.value === '' ? NaN : +c[i].firstChild.value; return { name: c[0].firstChild.value, inn: n(1), out: n(2), rew: n(3), cs: n(4), cr: n(5) }; });
+  const S = CALC.summary(ss);
+  S.steps.forEach((x, i) => { const t = trs[i].children; t[6].textContent = x.valid ? pc(x.yield) : 'inválido'; t[6].className = 'r' + (x.valid ? '' : ' flag'); t[7].textContent = x.valid ? pc(x.fpy) : ''; t[8].textContent = x.valid ? x.scrapped : ''; t[9].textContent = x.valid ? x.copq.toFixed(0) : ''; });
+  document.getElementById('k').innerHTML = [['Pasos', ss.length], ['Rendimiento total (sin retrabajo)', pc(S.fty)], ['RTY (con retrabajo)', pc(S.rty)], ['Peor FPY', S.worst === null ? 'n/d' : S.worst], ['Desechadas (total)', S.scrapTotal], ['COPQ interno (ejemplo)', S.copq === null ? 'n/d' : S.copq.toFixed(0)], ['Pasos inválidos', S.invalid], ['Entrada no coincide con salida previa', S.mismatch.length]].map((a) => '<div class="kpi">' + a[0] + '<b>' + esc(a[1]) + '</b></div>').join('');
+  const svg = document.getElementById('ch'), V = S.steps.filter((x) => x.valid), mc = Math.max(1, ...V.map((x) => x.copq));
+  let s = '<text x="4" y="12" fill="#5c6b80">FPY por paso (barra verde, 0-100%) y COPQ del paso (barra oscura, escala propia)</text>';
+  V.forEach((x, i) => { const bx = 30 + i * 120, h = 150 * x.fpy, h2 = 150 * x.copq / mc; s += '<rect x="' + bx + '" y="' + (190 - h) + '" width="45" height="' + h + '" fill="#00857c"/><text x="' + (bx + 22) + '" y="' + (186 - h) + '" text-anchor="middle">' + (x.fpy * 100).toFixed(0) + '%</text><rect x="' + (bx + 50) + '" y="' + (190 - h2) + '" width="45" height="' + h2 + '" fill="#14213d"/><text x="' + (bx + 72) + '" y="' + (186 - h2) + '" text-anchor="middle">' + x.copq.toFixed(0) + '</text><text x="' + (bx + 48) + '" y="206" text-anchor="middle" font-size="10">' + esc(String(x.s.name).slice(0, 14)) + '</text>'; });
+  svg.innerHTML = s;
+}
+loadEx();
+</script></body></html>

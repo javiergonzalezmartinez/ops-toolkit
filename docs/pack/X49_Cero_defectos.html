@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X49 · Cero defectos y regla de tres</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td:first-child input{min-width:170px}td input{width:100%;font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px}td.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+@media print{header button{display:none}body{background:#fff}}
+td:first-child input{min-width:80px}.row{display:flex;gap:14px;flex-wrap:wrap}.row label{display:flex;flex-direction:column;font-size:11px;color:#5c6b80}.row input{font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px;width:130px}select{font:inherit}td input[type=date]{min-width:125px}
+.m td{text-align:center;padding:6px;border:1px solid #fff;font-weight:600}.m th{text-align:center}select{margin-left:8px}</style></head><body>
+<header><h1>X49 · Cero defectos en la muestra: qué tasa puedo afirmar (ES / EN)</h1><button onclick="calc()">Calcular / Calculate</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data (made-up sample sizes). Calculated in this page, nothing is sent anywhere.</div>
+<main>
+<div class="card"><h2>Entradas / Inputs</h2>
+<div class="row"><label>Unidades inspeccionadas sin ningún defecto (n)<input id="n" value="300" oninput="calc()"></label><label>Confianza (%)<input id="cf" value="95" oninput="calc()"></label><label>Tasa de defectos objetivo (p, por unidad)<input id="pt" value="0.01" oninput="calc()"></label></div>
+<p class="src">Punto decimal. Vale solo si en las n unidades hubo cero defectos y las unidades son independientes y de la misma población. / Valid only when n independent units from the same population showed zero defects.</p></div>
+<div class="card"><h2>Resultado / Result</h2><div class="kpis" id="kp"></div>
+<p class="src">Método (Wikipedia «Rule of three (statistics)», leída 3 oct 2026): si un suceso no ocurre en n casos, el intervalo de 0 a 3/n es un intervalo de confianza del 95 % para la tasa (buena aproximación con n &gt; 30); se deriva de (1 - p)^n = 0,05. Sus ejemplos (1500 sujetos → menos de 1 en 500; 300 paracaídas → menos de 1 en 100) están en las pruebas. Mío, derivado de la misma ecuación (1 - p)^n = 1 - confianza: el límite exacto para cualquier confianza, p = 1 - (1 - confianza)^(1/n), y el tamaño de muestra sin defectos que hace falta para afirmar una tasa objetivo, n = ln(1 - confianza) / ln(1 - p), redondeado hacia arriba. La fuente solo da el caso del 95 %.</p></div>
+<div class="card"><h2>Tasa máxima según n / Upper bound by n</h2><svg id="c1" width="860" height="240" font-size="11"></svg></div>
+<div class="note">Límites / Limits: solo cero defectos observados; si hubo algún defecto el cálculo es otro (intervalo exacto binomial o de Poisson, ver X42 para recuentos); no dice nada de qué defectos no se buscaron ni de unidades que no representan a la población. / Zero observed defects only; independence assumed.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  const isn = (x) => typeof x === 'number' && isFinite(x);
+  function upper(n, conf) { if (!isn(n) || !isn(conf) || n < 1 || conf <= 0 || conf >= 1) return NaN; return 1 - Math.pow(1 - conf, 1 / n); }
+  function rule3(n) { return isn(n) && n >= 1 ? 3 / n : NaN; }
+  function need(p, conf) { if (!isn(p) || !isn(conf) || p <= 0 || p >= 1 || conf <= 0 || conf >= 1) return NaN; return Math.ceil(Math.log(1 - conf) / Math.log(1 - p) - 1e-9); }
+  return { upper, rule3, need };
+})();
+/*ENDCALC*/
+const $ = (i) => document.getElementById(i);
+const f4 = (x) => x.toFixed(4).replace('.', ',');
+const pc = (x) => (x * 100).toFixed(3).replace('.', ',') + ' %';
+const num = (id) => parseFloat($(id).value.replace(',', '.'));
+function calc() {
+  const n = num('n'), c = num('cf') / 100, p = num('pt'), u = CALC.upper(n, c), nd = CALC.need(p, c);
+  if (isNaN(u) || Math.floor(n) !== n) { $('kp').innerHTML = '<div class="kpi flag">Entradas no válidas (n entero &gt;= 1; confianza entre 0 y 100 exclusivo)</div>'; $('c1').innerHTML = ''; return; }
+  let k = '<div class="kpi"><b>' + pc(u) + '</b>tasa máxima exacta con ' + $('cf').value + ' % de confianza (1 de cada ' + Math.round(1 / u) + ')</div>';
+  if (Math.abs(c - 0.95) < 1e-12) k += '<div class="kpi"><b>' + pc(CALC.rule3(n)) + '</b>regla de tres (3/n)</div>'; else k += '<div class="kpi"><b>—</b>regla de tres: solo definida al 95 %</div>';
+  k += isNaN(nd) ? '<div class="kpi"><b>—</b>muestra necesaria (tasa objetivo no válida)</div>' : '<div class="kpi"><b>' + nd + '</b>unidades sin defectos para afirmar p &lt; ' + $('pt').value + ' (mío)</div>';
+  $('kp').innerHTML = k;
+  const ns = []; for (let e = 1; e <= 3.7; e += 0.15) ns.push(Math.round(Math.pow(10, e))); const X0 = 60, W = 760, Hh = 180, Y0 = 20, lo = Math.log10(ns[0]), hi = Math.log10(ns[ns.length - 1]), X = (v) => X0 + (Math.log10(v) - lo) / (hi - lo) * W, ym = CALC.upper(ns[0], c), Y = (v) => Y0 + Hh - v / ym * Hh;
+  let o = '<rect width="860" height="240" fill="#fff"/><line x1="' + X0 + '" y1="' + (Y0 + Hh) + '" x2="' + (X0 + W) + '" y2="' + (Y0 + Hh) + '" stroke="#999"/>';
+  o += '<polyline fill="none" stroke="#00857c" stroke-width="2.4" points="' + ns.map((m) => X(m).toFixed(1) + ',' + Y(CALC.upper(m, c)).toFixed(1)).join(' ') + '"/>';
+  if (Math.abs(c - 0.95) < 1e-12) o += '<polyline fill="none" stroke="#5c6b80" stroke-width="1.5" stroke-dasharray="5 4" points="' + ns.filter((m) => m >= 30).map((m) => X(m).toFixed(1) + ',' + Y(Math.min(CALC.rule3(m), ym)).toFixed(1)).join(' ') + '"/>';
+  if (n >= ns[0] && n <= ns[ns.length - 1]) o += '<circle cx="' + X(n).toFixed(1) + '" cy="' + Y(u).toFixed(1) + '" r="5" fill="#8a1f11"/><text x="' + (X(n) + 8).toFixed(1) + '" y="' + (Y(u) - 6).toFixed(1) + '" fill="#8a1f11">n = ' + n + ': ' + pc(u) + '</text>';
+  [ns[0], 10, 30, 100, 300, 1000].filter((m) => m >= ns[0] && m <= ns[ns.length - 1]).forEach((m) => { o += '<text x="' + X(m).toFixed(1) + '" y="' + (Y0 + Hh + 16) + '" text-anchor="middle">' + m + '</text>'; });
+  o += '<text x="60" y="226" fill="#5c6b80">eje horizontal: n unidades sin defectos (escala logarítmica); verde: límite exacto; gris discontinuo: 3/n (solo 95 %)</text><text x="4" y="' + (Y0 + 8) + '">' + f4(ym) + '</text>';
+  $('c1').innerHTML = o;
+}
+calc();
+</script></body></html>

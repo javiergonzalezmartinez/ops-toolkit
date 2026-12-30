@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X44 · Fiabilidad serie-paralelo</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td:first-child input{min-width:170px}td input{width:100%;font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px}td.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+@media print{header button{display:none}body{background:#fff}}
+td:first-child input{min-width:80px}.row{display:flex;gap:14px;flex-wrap:wrap}.row label{display:flex;flex-direction:column;font-size:11px;color:#5c6b80}.row input{font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px;width:130px}select{font:inherit}td input[type=date]{min-width:125px}
+.m td{text-align:center;padding:6px;border:1px solid #fff;font-weight:600}.m th{text-align:center}select{margin-left:8px}</style></head><body>
+<header><h1>X44 · Fiabilidad de un sistema en serie con etapas redundantes (ES / EN)</h1><button onclick="calc()">Calcular / Calculate</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data (the reliabilities are invented, not from any real plant). Calculated in this page, nothing is sent anywhere.</div>
+<main>
+<div class="card"><h2>Entradas / Inputs</h2>
+<p class="src">Una etapa por línea: «nombre; R1, R2, ...». Las etapas van en serie; las unidades de una misma etapa van en paralelo (basta con que una funcione). R es la probabilidad de funcionar en el periodo, entre 0 y 1, con punto decimal (la coma separa unidades). / One stage per line: "name; R1, R2, ...". Stages in series; units within a stage in parallel (one is enough).</p>
+<textarea id="dt" rows="7" style="width:100%;font:12px monospace" oninput="calc()">Alimentación; 0.98
+Bomba; 0.90, 0.90
+Horno; 0.95
+Control; 0.99, 0.97
+Envasado; 0.96</textarea></div>
+<div class="card"><h2>Resultado / Result</h2><div class="kpis" id="kp"></div>
+<p class="src">Método (Wikipedia "Reliability block diagram", leída 2 oct 2026): en serie la fiabilidad del sistema es el producto de las fiabilidades de los componentes; en paralelo (basta una unidad) la probabilidad de fallo del grupo es el producto de las probabilidades de fallo Q = 1 - R, así que R del grupo = 1 - ΠQ. Combinar etapas en serie con grupos en paralelo es la aplicación directa de ambas reglas. Supone que los componentes fallan de forma independiente y que las R son para el mismo periodo; si hay fallos de causa común, el resultado real es peor. / Independence between units is assumed.</p></div>
+<div class="card"><h2>Fiabilidad por etapa / Reliability by stage</h2><svg id="c1" width="860" height="230" font-size="11"></svg></div>
+<div class="note">Límites / Limits: no modela reparación ni disponibilidad, ni fallos de causa común, ni redundancia parcial «k de n»; el sistema real puede tener dependencias que el diagrama no recoge. Las R de ejemplo no proceden de datos reales. / No repair, common-cause or k-out-of-n modelling.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  const isn = (x) => typeof x === 'number' && isFinite(x);
+  function parse(t) { return String(t).split(/\n/).map((l) => l.trim()).filter((l) => l.length).map((l) => { const k = l.indexOf(';'); if (k < 0) return { name: l, r: [] }; return { name: l.slice(0, k).trim(), r: l.slice(k + 1).split(',').map((v) => parseFloat(v.trim().replace(',', '.'))) }; }); }
+  function sys(stages) {
+    const o = { valid: false };
+    if (!stages.length || stages.some((s) => !s.name || !s.r.length || s.r.some((v) => !isn(v) || v < 0 || v > 1))) return o;
+    o.valid = true; o.stages = stages.map((s) => { let q = 1; s.r.forEach((v) => { q *= 1 - v; }); return { name: s.name, n: s.r.length, r: 1 - q }; });
+    o.R = o.stages.reduce((a, s) => a * s.r, 1);
+    let w = 0; o.stages.forEach((s, i) => { if (s.r < o.stages[w].r) w = i; }); o.weakest = w; return o;
+  }
+  return { parse, sys };
+})();
+/*ENDCALC*/
+const $ = (i) => document.getElementById(i);
+const f4 = (x) => x.toFixed(4).replace('.', ',');
+const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+function calc() {
+  const r = CALC.sys(CALC.parse($('dt').value));
+  if (!r.valid) { $('kp').innerHTML = '<div class="kpi flag">Entradas no válidas (cada línea: nombre; R1, R2... con R entre 0 y 1)</div>'; $('c1').innerHTML = ''; return; }
+  $('kp').innerHTML = '<div class="kpi"><b>' + f4(r.R) + '</b>fiabilidad del sistema (serie de etapas)</div><div class="kpi"><b>' + r.stages.length + '</b>etapas</div><div class="kpi"><b>' + esc(r.stages[r.weakest].name) + '</b>etapa más débil (R = ' + f4(r.stages[r.weakest].r) + ')</div>';
+  const N = r.stages.length, X0 = 150, W = 600, bh = 26, gap = 12;
+  let o = '<rect width="860" height="230" fill="#fff"/><line x1="' + X0 + '" y1="10" x2="' + X0 + '" y2="' + (10 + N * (bh + gap)) + '" stroke="#999"/>';
+  r.stages.forEach((s, i) => { const y = 12 + i * (bh + gap), w = s.r * W; o += '<text x="8" y="' + (y + 17) + '">' + esc(s.name.length > 20 ? s.name.slice(0, 19) + '…' : s.name) + (s.n > 1 ? ' (×' + s.n + ')' : '') + '</text><rect x="' + X0 + '" y="' + y + '" width="' + w.toFixed(1) + '" height="' + bh + '" fill="' + (i === r.weakest ? '#c98a00' : '#00857c') + '"/><text x="' + (X0 + w + 6).toFixed(1) + '" y="' + (y + 17) + '">' + f4(s.r) + '</text>'; });
+  const yb = 12 + N * (bh + gap), wsys = r.R * W;
+  o += '<text x="8" y="' + (yb + 17) + '" font-weight="600">Sistema</text><rect x="' + X0 + '" y="' + yb + '" width="' + wsys.toFixed(1) + '" height="' + bh + '" fill="#14213d"/><text x="' + (X0 + wsys + 6).toFixed(1) + '" y="' + (yb + 17) + '">' + f4(r.R) + '</text>';
+  $('c1').setAttribute('height', yb + bh + 30); $('c1').innerHTML = o.replace('height="230"', 'height="' + (yb + bh + 30) + '"') + '<text x="' + X0 + '" y="' + (yb + bh + 22) + '" fill="#5c6b80">ámbar = etapa más débil; barras = fiabilidad (0 a 1)</text>';
+}
+calc();
+</script></body></html>

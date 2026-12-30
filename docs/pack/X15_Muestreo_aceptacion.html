@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X15 · Muestreo de aceptación: curva OC</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td:first-child input{min-width:170px}td input{width:100%;font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px}td.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+@media print{header button{display:none}body{background:#fff}}
+td:first-child input{min-width:80px}.row{display:flex;gap:14px;flex-wrap:wrap}.row label{display:flex;flex-direction:column;font-size:11px;color:#5c6b80}.row input{font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px;width:130px}select{font:inherit}td input[type=date]{min-width:125px}
+.m td{text-align:center;padding:6px;border:1px solid #fff;font-weight:600}.m th{text-align:center}</style></head><body>
+<header><h1>X15 · Muestreo de aceptación: curva OC (ES / EN)</h1><button onclick="loadEx()">Cargar ejemplo / Load example</button><button onclick="addRow()">Añadir plan / Add plan</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data: the plans (sample size n, acceptance number c) and the AQL / limit quality are invented. Everything is calculated in this page and nothing is sent anywhere. Binomial model for a large lot; no real lot, product or supplier.</div>
+<main>
+<div class="card"><h2>Niveles de calidad / Quality levels</h2><div class="row"><label>AQL (% defectuosas) / AQL (% nonconforming)<input id="aql" type="number" value="1" min="0" max="100" step="0.1"></label><label>Calidad límite (% defectuosas) / Limit quality (%)<input id="lq" type="number" value="8" min="0" max="100" step="0.1"></label></div></div>
+<div class="card"><h2>Planes de muestreo simple / Single sampling plans</h2>
+<table id="t"><thead><tr><th>Plan</th><th>n (muestra / sample)</th><th>c (aceptación / accept up to)</th><th>Pa en AQL</th><th>Riesgo del productor / Producer risk</th><th>Pa en calidad límite = riesgo del consumidor / Consumer risk</th><th>AOQL (%)</th><th>Aviso / Flag</th></tr></thead><tbody></tbody></table>
+<p class="src">Método: muestreo de aceptación por atributos, plan simple (Wikipedia "Acceptance sampling", leída 2 oct 2026: se toma una muestra del lote y se acepta si el número de no conformes no pasa del número de aceptación; los riesgos se describen con la curva característica de operación). Cálculo PROPIO con la distribución binomial (lote grande): Pa(p) = suma de k=0..c de C(n,k) p^k (1-p)^(n-k); calidad media de salida AOQ(p) = p·Pa(p) si se sustituyen los lotes rechazados por lotes buenos (aproximación de lote grande); AOQL = máximo de AOQ buscado en una rejilla de 0,1 % en 0,1 %. No son tablas ANSI/ASQ Z1.4 ni ISO 2859. / Own binomial calculation, large-lot approximation; not the standard tables.</p></div>
+<div class="card"><h2>Resumen / Summary</h2><div class="kpis" id="k"></div></div>
+<div class="card"><h2>Curva OC: probabilidad de aceptar frente a % defectuosas / OC curve</h2><svg id="ch" width="860" height="340" font-size="11"></svg></div>
+<div class="note">Límites / Limits: el modelo binomial supone lote grande frente a la muestra y defectuosas independientes; no cubre muestreo doble, inspección rigurosa/reducida ni defectos críticos con cero tolerancia; AQL y calidad límite los eliges tú. / No double sampling, no switching rules; AQL and limit quality are your choice.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  const okn = (n) => typeof n === 'number' && isFinite(n) && n >= 1 && n <= 5000 && Math.floor(n) === n;
+  const okc = (c, n) => typeof c === 'number' && isFinite(c) && c >= 0 && c <= n && Math.floor(c) === c;
+  function pa(n, c, p) {
+    if (p <= 0) return 1; if (p >= 1) return c >= n ? 1 : 0;
+    let t = Math.pow(1 - p, n), s = t;
+    for (let k = 1; k <= c; k++) { t *= (n - k + 1) / k * p / (1 - p); s += t; }
+    return Math.min(1, s);
+  }
+  function aoql(n, c) { let m = 0, at = 0; for (let i = 1; i <= 1000; i++) { const p = i / 1000, v = p * pa(n, c, p); if (v > m) { m = v; at = p; } } return { aoql: m, at: at }; }
+  function plan(pl, aql, lq) {
+    const o = { valid: false, paAql: null, prod: null, cons: null, aoql: null, aoqlAt: null, flag: '' };
+    if (!okn(pl.n) || !okc(pl.c, pl.n) || !(aql >= 0 && aql < lq && lq <= 1)) return o;
+    o.valid = true; o.paAql = pa(pl.n, pl.c, aql); o.prod = 1 - o.paAql; o.cons = pa(pl.n, pl.c, lq);
+    const a = aoql(pl.n, pl.c); o.aoql = a.aoql; o.aoqlAt = a.at;
+    if (o.prod > 0.10 && o.cons > 0.10) o.flag = 'riesgos altos ambos'; else if (o.prod > 0.10) o.flag = 'riesgo productor alto'; else if (o.cons > 0.10) o.flag = 'riesgo consumidor alto';
+    return o;
+  }
+  function summary(ps, aql, lq) {
+    const R = ps.map((p) => Object.assign({ p: p }, plan(p, aql, lq))), V = R.filter((x) => x.valid);
+    const good = V.filter((x) => !x.flag).sort((a, b) => a.p.n - b.p.n || a.p.c - b.p.c);
+    return { rows: R, invalid: R.length - V.length, ok: good.length, smallestOk: good.length ? good[0].p.name : null };
+  }
+  return { okn: okn, okc: okc, pa: pa, aoql: aoql, plan: plan, summary: summary };
+})();
+/*ENDCALC*/
+const EX = [['A pequeño', 20, 0], ['B', 50, 1], ['C', 80, 2], ['D', 125, 3], ['E grande', 200, 5]];
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+function addRow(v) { v = v || ['Nuevo plan', 50, 1]; const tr = document.createElement('tr');
+  v.forEach((x, i) => { const td = document.createElement('td'), e = document.createElement('input'); if (i > 0) { e.type = 'number'; e.min = 0; } e.value = x; e.oninput = calc; td.appendChild(e); tr.appendChild(td); });
+  for (let i = 0; i < 5; i++) { const td = document.createElement('td'); td.className = 'r'; tr.appendChild(td); } document.querySelector('#t tbody').appendChild(tr); calc(); }
+function loadEx() { document.querySelector('#t tbody').innerHTML = ''; EX.forEach(addRow); }
+const COL = ['#00857c', '#c98a00', '#8a1f11', '#3a5fcd', '#7a3fa0', '#5c6b80'];
+const pc = (x) => (100 * x).toFixed(1) + ' %';
+function calc() {
+  const g = (i) => +document.getElementById(i).value / 100, aql = g('aql'), lq = g('lq'), trs = Array.from(document.querySelectorAll('#t tbody tr'));
+  const ps = trs.map((tr) => { const c = tr.children, n = (i) => c[i].firstChild.value === '' ? NaN : +c[i].firstChild.value; return { name: c[0].firstChild.value, n: n(1), c: n(2) }; });
+  const S = CALC.summary(ps, aql, lq);
+  S.rows.forEach((x, i) => { const t = trs[i].children; t[3].textContent = x.valid ? pc(x.paAql) : 'inválido'; t[4].textContent = x.valid ? pc(x.prod) : ''; t[5].textContent = x.valid ? pc(x.cons) : ''; t[6].textContent = x.valid ? (100 * x.aoql).toFixed(2) + ' (en ' + (100 * x.aoqlAt).toFixed(1) + ' %)' : ''; t[7].textContent = x.flag; t[7].className = 'r flag'; });
+  document.getElementById('k').innerHTML = [['Planes', ps.length], ['Con ambos riesgos ≤ 10 %', S.ok], ['El de menor muestra con ambos ≤ 10 %', S.smallestOk === null ? 'ninguno' : S.smallestOk], ['Inválidos', S.invalid]].map((a) => '<div class="kpi">' + a[0] + '<b>' + esc(a[1]) + '</b></div>').join('');
+  const W = 860, H = 340, L = 50, B = 36, T = 12, R = 20, svg = document.getElementById('ch'), xm = Math.max(lq * 1.6, 0.02), X = (p) => L + p / xm * (W - L - R), Y = (v) => T + (1 - v) * (H - T - B);
+  let s = '';
+  for (let i = 0; i <= 5; i++) { const v = i / 5; s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" stroke="#dde3ea"/><text x="' + (L - 6) + '" y="' + (Y(v) + 4) + '" text-anchor="end">' + Math.round(v * 100) + ' %</text>'; }
+  for (let i = 0; i <= 8; i++) { const p = xm * i / 8; s += '<text x="' + X(p) + '" y="' + (H - B + 16) + '" text-anchor="middle">' + (100 * p).toFixed(1) + ' %</text>'; }
+  [[aql, 'AQL'], [lq, 'límite']].forEach((a) => { if (a[0] > 0 && a[0] <= xm) s += '<line x1="' + X(a[0]) + '" x2="' + X(a[0]) + '" y1="' + T + '" y2="' + (H - B) + '" stroke="#5c6b80" stroke-dasharray="4 3"/><text x="' + (X(a[0]) + 3) + '" y="' + (T + 10) + '" fill="#5c6b80">' + a[1] + '</text>'; });
+  S.rows.forEach((x, i) => { if (!x.valid) return; let d = ''; for (let k = 0; k <= 120; k++) { const p = xm * k / 120; d += (k ? 'L' : 'M') + X(p).toFixed(1) + ' ' + Y(CALC.pa(x.p.n, x.p.c, p)).toFixed(1); } s += '<path d="' + d + '" fill="none" stroke="' + COL[i % COL.length] + '" stroke-width="2"/><text x="' + (W - R - 4) + '" y="' + (T + 24 + 14 * i) + '" text-anchor="end" fill="' + COL[i % COL.length] + '">' + esc(x.p.name) + ' (n=' + x.p.n + ', c=' + x.p.c + ')</text>'; });
+  svg.innerHTML = s;
+}
+['aql', 'lq'].forEach((i) => document.getElementById(i).oninput = calc);
+loadEx();
+</script></body></html>

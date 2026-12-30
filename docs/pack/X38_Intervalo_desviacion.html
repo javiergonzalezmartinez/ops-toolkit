@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X38 · Intervalo para la desviación</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td:first-child input{min-width:170px}td input{width:100%;font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px}td.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+@media print{header button{display:none}body{background:#fff}}
+td:first-child input{min-width:80px}.row{display:flex;gap:14px;flex-wrap:wrap}.row label{display:flex;flex-direction:column;font-size:11px;color:#5c6b80}.row input{font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px;width:130px}select{font:inherit}td input[type=date]{min-width:125px}
+.m td{text-align:center;padding:6px;border:1px solid #fff;font-weight:600}.m th{text-align:center}select{margin-left:8px}</style></head><body>
+<header><h1>X38 · Intervalo chi-cuadrado para la varianza y la desviación (ES / EN)</h1><button onclick="calc()">Calcular / Calculate</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data (the measurements are invented). Calculated in this page, nothing is sent anywhere.</div>
+<main>
+<div class="card"><h2>Entradas / Inputs</h2>
+<div class="row"><label>Confianza % / Confidence %<input id="cf" value="95" oninput="calc()"></label><label>Desviación de referencia σ0 / Reference σ0<input id="m0" value="0.2" oninput="calc()"></label></div>
+<p class="src">Una medición por línea. / One measurement per line.</p>
+<textarea id="dt" rows="8" style="width:100%;font:12px monospace" oninput="calc()">10.2
+9.8
+10.4
+10.1
+10.6
+9.9
+10.3
+10.5
+10.2
+10.4</textarea></div>
+<div class="card"><h2>Resultado / Result</h2><div class="kpis" id="kp"></div>
+<p class="src">Método (NIST e-Handbook 1.3.5.8, leída 2 oct 2026): estadístico T = (N-1)·s²/σ0² con N-1 grados de libertad e intervalo (N-1)s²/χ²(1-α/2) ≤ σ² ≤ (N-1)s²/χ²(α/2) (cuantiles de cola inferior, según la notación de esa página); el de la desviación es la raíz cuadrada de los límites. El p-valor bilateral, 2·min(F(T), 1-F(T)), es mío (la página da regiones críticas, no el p-valor). Los cuantiles chi-cuadrado usan una gamma incompleta propia, comprobada contra scipy. / The two-sided p-value is my own.</p></div>
+<div class="card"><h2>Intervalo / Interval</h2><svg id="c1" width="860" height="130" font-size="11"></svg></div>
+<div class="note">Límites / Limits: esta prueba es muy sensible a que los datos no sean normales (con colas pesadas el intervalo no es fiable); supone datos independientes. Con pocos datos el intervalo es muy ancho. / Very sensitive to non-normal data.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  const isn = (x) => typeof x === 'number' && isFinite(x);
+  function parse(t) { return String(t).split(/\n/).map((l) => l.trim()).filter((l) => l.length).map((l) => parseFloat(l.replace(',', '.'))); }
+  function lgam(x) { const c = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.1208650973866179e-2, -0.5395239384953e-5]; let y = x, t = x + 5.5; t -= (x + 0.5) * Math.log(t); let s = 1.000000000190015; for (let j = 0; j < 6; j++) s += c[j] / ++y; return -t + Math.log(2.5066282746310005 * s / x); }
+  function gp(a, x) { // regularized lower incomplete gamma P(a,x)
+    if (x <= 0) return 0;
+    if (x < a + 1) { let ap = a, sum = 1 / a, del = sum; for (let n = 0; n < 1000; n++) { ap++; del *= x / ap; sum += del; if (Math.abs(del) < Math.abs(sum) * 1e-15) break; } return sum * Math.exp(-x + a * Math.log(x) - lgam(a)); }
+    let b = x + 1 - a, c = 1 / 1e-300, d = 1 / b, h = d; for (let i = 1; i < 1000; i++) { const an = -i * (i - a); b += 2; d = an * d + b; if (Math.abs(d) < 1e-300) d = 1e-300; c = b + an / c; if (Math.abs(c) < 1e-300) c = 1e-300; d = 1 / d; const del = d * c; h *= del; if (Math.abs(del - 1) < 1e-15) break; }
+    return 1 - Math.exp(-x + a * Math.log(x) - lgam(a)) * h;
+  }
+  function chi2cdf(x, k) { return gp(k / 2, x / 2); }
+  function chi2q(p, k) { if (!(p > 0 && p < 1) || !isn(k) || k < 1) return null; let lo = 0, hi = Math.max(10, 4 * k); while (chi2cdf(hi, k) < p) hi *= 2; for (let i = 0; i < 200; i++) { const m = (lo + hi) / 2; if (chi2cdf(m, k) < p) lo = m; else hi = m; } return (lo + hi) / 2; }
+  function chi2cdf(x, k) { return gp(k / 2, x / 2); }
+  function chi2q(p, k) { let lo = 0, hi = Math.max(10, 4 * k); while (chi2cdf(hi, k) < p) hi *= 2; for (let i = 0; i < 200; i++) { const m = (lo + hi) / 2; if (chi2cdf(m, k) < p) lo = m; else hi = m; } return (lo + hi) / 2; }
+  function sdci(x, conf, s0) {
+    const o = { valid: false };
+    if (x.length < 2 || x.some((v) => !isn(v)) || !(conf > 0 && conf < 100) || !isn(s0) || s0 <= 0) return o;
+    const n = x.length, m = x.reduce((a, v) => a + v, 0) / n, ss = x.reduce((a, v) => a + (v - m) * (v - m), 0), s2 = ss / (n - 1), al = 1 - conf / 100;
+    if (!(s2 > 0)) return o;
+    o.valid = true; o.n = n; o.mean = m; o.var = s2; o.sd = Math.sqrt(s2); o.vlo = ss / chi2q(1 - al / 2, n - 1); o.vhi = ss / chi2q(al / 2, n - 1); o.slo = Math.sqrt(o.vlo); o.shi = Math.sqrt(o.vhi);
+    o.T = ss / (s0 * s0); const F = chi2cdf(o.T, n - 1); o.p = Math.min(1, 2 * Math.min(F, 1 - F)); o.x = x; return o;
+  }
+  return { parse, sdci, chi2q, chi2cdf };
+})();
+/*ENDCALC*/
+const $ = (i) => document.getElementById(i);
+const f3 = (x) => x.toFixed(3).replace('.', ',');
+const fp = (x) => (x < 0.001 ? '< 0,001' : f3(x));
+function calc() {
+  const cf = parseFloat($('cf').value.replace(',', '.')), s0 = parseFloat($('m0').value.replace(',', '.'));
+  const r = CALC.sdci(CALC.parse($('dt').value), cf, s0);
+  if (!r.valid) { $('kp').innerHTML = '<div class="kpi flag">Entradas no válidas (mínimo 2 valores no todos iguales; confianza entre 0 y 100; σ0 > 0)</div>'; $('c1').innerHTML = ''; return; }
+  $('kp').innerHTML = '<div class="kpi"><b>' + r.n + '</b>datos' + (r.n < 10 ? ' (pocos)' : '') + '</div><div class="kpi"><b>' + f3(r.sd) + '</b>desviación s</div><div class="kpi"><b>' + f3(r.slo) + ' a ' + f3(r.shi) + '</b>intervalo de σ (' + (r.n - 1) + ' g.l.)</div><div class="kpi"><b>' + f3(r.vlo) + ' a ' + f3(r.vhi) + '</b>intervalo de σ²</div><div class="kpi ' + (r.p < 1 - cf / 100 ? 'flag' : 'ok') + '"><b>p ' + (r.p < 0.001 ? '' : '= ') + fp(r.p) + '</b>frente a σ0 (bilateral)</div>';
+  const lo = 0, hi = Math.max(r.shi, s0) * 1.15, X0 = 40, W = 780, px = (v) => X0 + (v - lo) / (hi - lo) * W;
+  let o = '<rect width="860" height="130" fill="#fff"/><line x1="' + X0 + '" y1="95" x2="' + (X0 + W) + '" y2="95" stroke="#999"/><rect x="' + px(r.slo).toFixed(1) + '" y="45" width="' + (px(r.shi) - px(r.slo)).toFixed(1) + '" height="14" fill="#00857c" opacity=".35"/><line x1="' + px(r.sd).toFixed(1) + '" y1="39" x2="' + px(r.sd).toFixed(1) + '" y2="65" stroke="#00857c" stroke-width="3"/><line x1="' + px(s0).toFixed(1) + '" y1="25" x2="' + px(s0).toFixed(1) + '" y2="100" stroke="#8a1f11" stroke-dasharray="5"/><text x="' + (px(s0) + 4).toFixed(1) + '" y="35" fill="#8a1f11">σ0</text><text x="' + X0 + '" y="115" fill="#5c6b80">verde: s e intervalo de σ · rojo: σ0</text><text x="' + X0 + '" y="125">0</text><text x="' + (X0 + W - 30) + '" y="125">' + hi.toFixed(2) + '</text>';
+  $('c1').innerHTML = o;
+}
+calc();
+</script></body></html>

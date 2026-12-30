@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X42 · Intervalo exacto para un recuento Poisson</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td:first-child input{min-width:170px}td input{width:100%;font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px}td.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+@media print{header button{display:none}body{background:#fff}}
+td:first-child input{min-width:80px}.row{display:flex;gap:14px;flex-wrap:wrap}.row label{display:flex;flex-direction:column;font-size:11px;color:#5c6b80}.row input{font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px;width:130px}select{font:inherit}td input[type=date]{min-width:125px}
+.m td{text-align:center;padding:6px;border:1px solid #fff;font-weight:600}.m th{text-align:center}select{margin-left:8px}</style></head><body>
+<header><h1>X42 · Intervalo exacto para un recuento Poisson (defectos, averías, incidentes) (ES / EN)</h1><button onclick="calc()">Calcular / Calculate</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data (the count and the exposure are invented). Calculated in this page, nothing is sent anywhere.</div>
+<main>
+<div class="card"><h2>Entradas / Inputs</h2>
+<div class="row"><label>Recuento observado x / Observed count<input id="x" value="7" oninput="calc()"></label><label>Exposición (horas, unidades, turnos...) / Exposure<input id="t" value="1000" oninput="calc()"></label><label>Confianza % / Confidence %<input id="cf" value="95" oninput="calc()"></label></div>
+<p class="src">Una sola observación x de un proceso de Poisson en una exposición t. / One count x over exposure t.</p></div>
+<div class="card"><h2>Resultado / Result</h2><div class="kpis" id="kp"></div>
+<p class="src">Método (Poisson Confidence Limits, math.mcmaster.ca/peter/s743/poissonalpha.html, leída 2 oct 2026): límites «exactos» para la media µ de una observación x: (qchisq(α/2; 2x)/2, qchisq(1-α/2; 2(x+1))/2); con x = 0 el límite inferior es 0. Para 95 % la página tabula x = 0 a 6 y las pruebas comprueban esos valores. La tasa es el límite dividido por la exposición t (paso mío). Cuantiles chi-cuadrado con mi gamma incompleta, comprobada contra scipy. Se llama «exacto» porque usa la distribución de Poisson directamente; que su cobertura real sea al menos la nominal es lo habitual, pero esa página solo dibuja la probabilidad de fallo y no lo afirmo como verificado. / The rate is the limit divided by exposure (my step).</p></div>
+<div class="card"><h2>Intervalo / Interval</h2><svg id="c1" width="860" height="120" font-size="11"></svg></div>
+<div class="note">Límites / Limits: supone que los eventos son independientes y que la tasa es constante en la exposición (si hay rachas o cambios de turno, no vale); con un solo recuento el intervalo es ancho; no compara dos tasas. / Assumes a constant rate and independent events; one count gives a wide interval.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  const isn = (x) => typeof x === 'number' && isFinite(x);
+  function lgam(x) { const c = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.1208650973866179e-2, -0.5395239384953e-5]; let y = x, t = x + 5.5; t -= (x + 0.5) * Math.log(t); let s = 1.000000000190015; for (let j = 0; j < 6; j++) s += c[j] / ++y; return -t + Math.log(2.5066282746310005 * s / x); }
+  function gp(a, x) { // regularized lower incomplete gamma P(a,x)
+    if (x <= 0) return 0;
+    if (x < a + 1) { let ap = a, sum = 1 / a, del = sum; for (let n = 0; n < 1000; n++) { ap++; del *= x / ap; sum += del; if (Math.abs(del) < Math.abs(sum) * 1e-15) break; } return sum * Math.exp(-x + a * Math.log(x) - lgam(a)); }
+    let b = x + 1 - a, c = 1 / 1e-300, d = 1 / b, h = d; for (let i = 1; i < 1000; i++) { const an = -i * (i - a); b += 2; d = an * d + b; if (Math.abs(d) < 1e-300) d = 1e-300; c = b + an / c; if (Math.abs(c) < 1e-300) c = 1e-300; d = 1 / d; const del = d * c; h *= del; if (Math.abs(del - 1) < 1e-15) break; }
+    return 1 - Math.exp(-x + a * Math.log(x) - lgam(a)) * h;
+  }
+  function chi2cdf(x, k) { return gp(k / 2, x / 2); }
+  function chi2q(p, k) { if (!(p > 0 && p < 1) || !isn(k) || k < 1) return null; let lo = 0, hi = Math.max(10, 4 * k); while (chi2cdf(hi, k) < p) hi *= 2; for (let i = 0; i < 200; i++) { const m = (lo + hi) / 2; if (chi2cdf(m, k) < p) lo = m; else hi = m; } return (lo + hi) / 2; }
+  function chi2cdf(x, k) { return gp(k / 2, x / 2); }
+  function chi2q(p, k) { let lo = 0, hi = Math.max(10, 4 * k); while (chi2cdf(hi, k) < p) hi *= 2; for (let i = 0; i < 200; i++) { const m = (lo + hi) / 2; if (chi2cdf(m, k) < p) lo = m; else hi = m; } return (lo + hi) / 2; }
+  function pois(x, t, conf) {
+    const o = { valid: false };
+    if (!isn(x) || x < 0 || Math.floor(x) !== x || x > 100000 || !isn(t) || t <= 0 || !(conf > 0 && conf < 100)) return o;
+    const al = 1 - conf / 100;
+    o.valid = true; o.x = x; o.t = t; o.lo = x === 0 ? 0 : chi2q(al / 2, 2 * x) / 2; o.hi = chi2q(1 - al / 2, 2 * (x + 1)) / 2; o.rate = x / t; o.rlo = o.lo / t; o.rhi = o.hi / t; return o;
+  }
+  return { pois, chi2q, chi2cdf };
+})();
+/*ENDCALC*/
+const $ = (i) => document.getElementById(i);
+const f3 = (x) => x.toFixed(3).replace('.', ',');
+const g4 = (x) => Number(x.toPrecision(4)).toString().replace('.', ',');
+function calc() {
+  const num = (i) => parseFloat($(i).value.replace(',', '.'));
+  const r = CALC.pois(num('x'), num('t'), num('cf'));
+  if (!r.valid) { $('kp').innerHTML = '<div class="kpi flag">Entradas no válidas (x entero ≥ 0; exposición > 0; confianza entre 0 y 100)</div>'; $('c1').innerHTML = ''; return; }
+  $('kp').innerHTML = '<div class="kpi"><b>' + r.x + '</b>recuento x</div><div class="kpi"><b>' + f3(r.lo) + ' a ' + f3(r.hi) + '</b>intervalo de la media µ</div><div class="kpi"><b>' + g4(r.rate) + '</b>tasa x/t</div><div class="kpi"><b>' + g4(r.rlo) + ' a ' + g4(r.rhi) + '</b>intervalo de la tasa (por unidad de exposición)</div>' + (r.x < 5 ? '<div class="kpi flag"><b>x &lt; 5</b>muy poco recuento: intervalo muy ancho</div>' : '');
+  const X0 = 40, W = 780, hi = r.hi * 1.1, px = (v) => X0 + v / hi * W;
+  let o = '<rect width="860" height="120" fill="#fff"/><line x1="' + X0 + '" y1="85" x2="' + (X0 + W) + '" y2="85" stroke="#999"/><rect x="' + px(r.lo).toFixed(1) + '" y="40" width="' + (px(r.hi) - px(r.lo)).toFixed(1) + '" height="14" fill="#00857c" opacity=".35"/><line x1="' + px(r.x).toFixed(1) + '" y1="34" x2="' + px(r.x).toFixed(1) + '" y2="60" stroke="#00857c" stroke-width="3"/><text x="' + X0 + '" y="105" fill="#5c6b80">verde: x observado e intervalo de la media µ</text><text x="' + X0 + '" y="117">0</text><text x="' + (X0 + W - 30) + '" y="117">' + hi.toFixed(1) + '</text>';
+  $('c1').innerHTML = o;
+}
+calc();
+</script></body></html>

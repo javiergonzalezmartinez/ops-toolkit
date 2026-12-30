@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X23 · Weibull: ajustar tiempos hasta el fallo</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td:first-child input{min-width:170px}td input{width:100%;font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px}td.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+@media print{header button{display:none}body{background:#fff}}
+td:first-child input{min-width:80px}.row{display:flex;gap:14px;flex-wrap:wrap}.row label{display:flex;flex-direction:column;font-size:11px;color:#5c6b80}.row input{font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px;width:130px}select{font:inherit}td input[type=date]{min-width:125px}
+.m td{text-align:center;padding:6px;border:1px solid #fff;font-weight:600}.m th{text-align:center}select{margin-left:8px}</style></head><body>
+<header><h1>X23 · Weibull: ajustar tiempos hasta el fallo (ES / EN)</h1><button onclick="loadEx()">Cargar ejemplo / Load example</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data: the failure times are invented. Everything is calculated in this page and nothing is sent anywhere. The fit is a graphical-style regression on few points: treat the parameters as rough, and see the limits below.</div>
+<main>
+<div class="card"><h2>Tiempos hasta el fallo / Times to failure</h2><div class="row"><label style="width:420px">Un tiempo por línea, mismas unidades (horas, ciclos...) / One time per line, same unit<textarea id="ta" rows="9" style="font:inherit;width:100%;border:1px solid #c9d1db;border-radius:3px;padding:4px" oninput="calc()"></textarea></label><label>Tiempo de interés t / Time of interest<input id="tt" type="number" value="500" min="0" step="any" oninput="calc()"></label></div></div>
+<div class="card"><h2>Ajuste / Fit</h2><div class="kpis" id="k"></div>
+<p class="src">Método: distribución de Weibull con forma k y escala λ (Wikipedia "Weibull distribution", leída 2 oct 2026): R(t) = exp(-(t/λ)^k), tasa de fallo h(t) = (k/λ)(t/λ)^(k-1), media λ·Γ(1+1/k), cuantil Q(p) = λ·(-ln(1-p))^(1/k) (B10 = Q(0,10): tiempo al que ha fallado el 10 %). Ajuste (elección propia, habitual en la práctica pero no tomada de esa página): regresión por rangos medianos; se ordenan los n tiempos, F_i = (i-0,3)/(n+0,4) (aproximación de Bernard) y se ajusta por mínimos cuadrados ln(-ln(1-F_i)) = k·ln t_i - k·ln λ. Γ por la aproximación de Lanczos. k &lt; 1: fallos tempranos, k ≈ 1: fallos aleatorios, k &gt; 1: desgaste. / Median-rank regression fit; Bernard approximation.</p></div>
+<div class="card"><h2>Gráfico de probabilidad de Weibull / Weibull probability plot</h2><svg id="ch" width="860" height="340" font-size="11"></svg></div>
+<div class="note">Límites / Limits: solo datos completos (todos los elementos han fallado; no admite datos censurados, es decir, elementos que siguen funcionando); con pocos puntos (menos de 10) los parámetros son muy inciertos; un solo modo de fallo y elementos idénticos; no da intervalos de confianza. Para decidir reemplazos usa también juicio y datos reales de planta. / Complete data only, no censoring, no confidence intervals, one failure mode.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  const G = [676.5203681218851, -1259.1392167224028, 771.32342877765313, -176.61502916214059, 12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7];
+  function gamma(x) { if (x < 0.5) return Math.PI / (Math.sin(Math.PI * x) * gamma(1 - x)); x -= 1; let a = 0.99999999999980993; const t = x + 7.5; for (let i = 0; i < 8; i++) a += G[i] / (x + i + 1); return Math.sqrt(2 * Math.PI) * Math.pow(t, x + 0.5) * Math.exp(-t) * a; }
+  const R = (t, k, l) => Math.exp(-Math.pow(t / l, k));
+  const hz = (t, k, l) => (k / l) * Math.pow(t / l, k - 1);
+  const Q = (p, k, l) => l * Math.pow(-Math.log(1 - p), 1 / k);
+  const mttf = (k, l) => l * gamma(1 + 1 / k);
+  function parse(txt) { const v = String(txt).split(/[\s;]+/).filter((x) => x !== '').map((x) => Number(x.replace(',', '.'))); return v; }
+  function fit(times) {
+    const o = { valid: false, n: 0, k: null, l: null, r2: null, pts: [], reason: '' };
+    if (!times.length || times.some((x) => !(typeof x === 'number' && isFinite(x) && x > 0))) { o.reason = 'hay valores no válidos (deben ser números mayores que 0)'; return o; }
+    const t = times.slice().sort((a, b) => a - b), n = t.length; o.n = n;
+    if (n < 3) { o.reason = 'hacen falta al menos 3 tiempos'; return o; }
+    if (t[0] === t[n - 1]) { o.reason = 'todos los tiempos son iguales'; return o; }
+    const xs = t.map((v) => Math.log(v)), ys = t.map((v, i) => Math.log(-Math.log(1 - (i + 1 - 0.3) / (n + 0.4))));
+    const mx = xs.reduce((a, b) => a + b, 0) / n, my = ys.reduce((a, b) => a + b, 0) / n; let sxx = 0, sxy = 0, syy = 0;
+    for (let i = 0; i < n; i++) { sxx += (xs[i] - mx) * (xs[i] - mx); sxy += (xs[i] - mx) * (ys[i] - my); syy += (ys[i] - my) * (ys[i] - my); }
+    const k = sxy / sxx, b = my - k * mx; o.valid = true; o.k = k; o.l = Math.exp(-b / k); o.r2 = (sxy * sxy) / (sxx * syy); o.pts = t.map((v, i) => ({ t: v, x: xs[i], y: ys[i] }));
+    return o;
+  }
+  function phase(k) { return k < 0.9 ? 'fallos tempranos (k < 0,9)' : k <= 1.1 ? 'fallos más bien aleatorios (k ≈ 1)' : 'desgaste (k > 1,1)'; }
+  return { gamma: gamma, R: R, hz: hz, Q: Q, mttf: mttf, parse: parse, fit: fit, phase: phase };
+})();
+/*ENDCALC*/
+const EX = [380, 520, 610, 700, 770, 850, 930, 1010, 1100, 1190, 1320, 1550];
+const f1 = (x) => x.toLocaleString('es-ES', { maximumFractionDigits: 1 }), f3 = (x) => x.toLocaleString('es-ES', { maximumFractionDigits: 3 });
+document.getElementById('ta').value = EX.join('\n');
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+function calc() {
+  const times = CALC.parse(document.getElementById('ta').value), F = CALC.fit(times), t0 = +document.getElementById('tt').value, svg = document.getElementById('ch'), k = document.getElementById('k');
+  if (!F.valid) { k.innerHTML = '<div class="kpi">No se puede ajustar<b>' + esc(F.reason) + '</b></div>'; svg.innerHTML = ''; return; }
+  const ok = isFinite(t0) && t0 > 0, cards = [['Datos (n)', F.n], ['Forma k', f3(F.k)], ['Escala λ', f1(F.l)], ['R² del ajuste', f3(F.r2)], ['Lectura', CALC.phase(F.k)], ['Media (MTTF)', f1(CALC.mttf(F.k, F.l))], ['B10 (10 % han fallado)', f1(CALC.Q(0.1, F.k, F.l))], ['Mediana', f1(CALC.Q(0.5, F.k, F.l))]];
+  if (ok) { cards.push(['Fiabilidad R(t) en t = ' + t0, (100 * CALC.R(t0, F.k, F.l)).toFixed(1) + ' %']); cards.push(['Tasa de fallo h(t)', (CALC.hz(t0, F.k, F.l)).toExponential(2)]); }
+  if (F.n < 10) cards.push(['Aviso', 'menos de 10 datos: parámetros muy inciertos']);
+  k.innerHTML = cards.map((a) => '<div class="kpi">' + a[0] + '<b>' + esc(a[1]) + '</b></div>').join('');
+  const W = 860, H = 340, L = 60, B = 36, T = 14, R = 20, xmin = Math.log(F.pts[0].t) - 0.3, xmax = Math.log(F.pts[F.n - 1].t) + 0.3, ymin = -4, ymax = 2, X = (x) => L + (x - xmin) / (xmax - xmin) * (W - L - R), Y = (y) => T + (ymax - y) / (ymax - ymin) * (H - T - B);
+  let s = ''; [0.01, 0.05, 0.1, 0.2, 0.5, 0.8, 0.9, 0.99].forEach((p) => { const y = Math.log(-Math.log(1 - p)); s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(y) + '" y2="' + Y(y) + '" stroke="#dde3ea"/><text x="' + (L - 6) + '" y="' + (Y(y) + 4) + '" text-anchor="end">' + Math.round(p * 100) + ' %</text>'; });
+  for (let i = 0; i <= 6; i++) { const x = xmin + (xmax - xmin) * i / 6; s += '<text x="' + X(x) + '" y="' + (H - B + 16) + '" text-anchor="middle">' + Math.round(Math.exp(x)) + '</text>'; }
+  s += '<line x1="' + X(xmin) + '" y1="' + Y(F.k * (xmin - Math.log(F.l))) + '" x2="' + X(xmax) + '" y2="' + Y(F.k * (xmax - Math.log(F.l))) + '" stroke="#00857c" stroke-width="2"/>';
+  F.pts.forEach((p) => { s += '<circle cx="' + X(p.x) + '" cy="' + Y(p.y) + '" r="4" fill="#14213d"/>'; });
+  s += '<text x="' + (W - R - 4) + '" y="' + (T + 10) + '" text-anchor="end">puntos: datos (rango mediano de Bernard); recta: ajuste; eje x: tiempo (escala log), eje y: % acumulado que ha fallado</text>';
+  svg.innerHTML = s;
+}
+calc();
+</script></body></html>

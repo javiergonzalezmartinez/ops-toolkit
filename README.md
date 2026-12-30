@@ -21,6 +21,8 @@ Pequeñas fórmulas legibles para números de planta: **coste hora** y **OEE**. 
 | `oee_shifts_example.csv` | Example shift log (3 made-up shifts) |
 | `docs/formulas.md` | Every formula with a worked example you can check by hand |
 | `docs/index.html` | Static bilingual (EN/ES) calculator page using the same formulas |
+| `docs/pack/` | 91 standalone calculator pages (one per tool) plus the index, served with the site |
+| `test_pack.py` | Checks the pack: index lists every page, links resolve, no external requests |
 | `.github/workflows/ci.yml` | Tests on Python 3.9 and 3.12, plus a CLI smoke test |
 
 ## Hourly cost / Coste hora
@@ -63,6 +65,24 @@ Use a measured ideal rate (time a good cycle with a stopwatch), not the catalogu
 ## Calculator page
 
 `docs/index.html` is a single static file with no dependencies. Open it in a browser, or serve the `docs/` folder with GitHub Pages.
+
+## 91 manufacturing calculators / 91 calculadoras de fabricación
+
+**Índice / Index:** <https://javiergonzalezmartinez.github.io/ops-toolkit/pack/00_Indice.html>
+
+One self-contained HTML page per tool: no dependencies, no network, bilingual (ES/EN), editable example data, CSV/JSON export and print. Each page carries its own CSS and JavaScript, and a Content-Security-Policy blocks every external request.
+
+- **Strategy and capability:** SIRI, capacity, use cases, business case, Industry 5.0.
+- **Operations:** OEE and losses, VSM, capacity, KPIs, PFMEA, SPC/MSA, criticality, competences.
+- **Digital:** requirements traceability, MES RFP, OT cyber security.
+- **Planning:** planning and scheduling, resilience.
+- **AI, energy, regulation:** AI governance, energy and CO2, circularity, GxP/CSA, ALCOA, regulatory watch.
+- **Change:** roadmap, RAID, change, TCO.
+- **63 extra tools:** DOE (2^k, fractional, blocking, steepest ascent), reliability (Weibull, MTBF, series/parallel), queueing (Little, M/M/c, Kingman), inventory (safety stock, ABC/XYZ, EOQ, EPQ, newsvendor, kanban), quality (acceptance sampling, Cp/Cpk, control charts, Gage R&R, FMEA/RPN), statistics (ANOVA, Kruskal-Wallis, Friedman, chi-square, Mann-Whitney, Wilcoxon, regression, tolerance intervals), takt and line balancing, SMED, tolerance stacks, break-even, EPEI.
+
+Every page reproduces a worked example from a public source and says which one on the page, so you can check the numbers by hand. The example data is illustrative, not from any real plant.
+
+The Excel, Word and PowerPoint consulting pack (44 assets) stays private: it is the commercial version of this work. What is published here is the calculator layer.
 
 ## Run the tests
 

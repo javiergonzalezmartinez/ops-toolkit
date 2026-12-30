@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X30 · Cp y Cpk con intervalo de confianza</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td:first-child input{min-width:170px}td input{width:100%;font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px}td.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+@media print{header button{display:none}body{background:#fff}}
+td:first-child input{min-width:80px}.row{display:flex;gap:14px;flex-wrap:wrap}.row label{display:flex;flex-direction:column;font-size:11px;color:#5c6b80}.row input{font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px;width:130px}select{font:inherit}td input[type=date]{min-width:125px}
+.m td{text-align:center;padding:6px;border:1px solid #fff;font-weight:600}.m th{text-align:center}select{margin-left:8px}</style></head><body>
+<header><h1>X30 · Cp y Cpk con intervalo de confianza (ES / EN)</h1><button onclick="calc()">Calcular / Calculate</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data (σ and difference are invented). Calculated in this page, nothing is sent anywhere. σ must come from your own earlier data; if it is a guess, the result is a guess.</div>
+<main>
+<div class="card"><h2>Entradas (resumen de una muestra) / Inputs</h2><div class="row">
+<label>n (tamaño de muestra)<input id="n" type="number" value="50" step="1" oninput="calc()"></label>
+<label>Media / mean<input id="mu" type="number" value="10.02" step="any" oninput="calc()"></label>
+<label>Desviación típica muestral s<input id="s" type="number" value="0.12" step="any" oninput="calc()"></label>
+<label>LSL (límite inferior)<input id="L" type="number" value="9.6" step="any" oninput="calc()"></label>
+<label>USL (límite superior)<input id="U" type="number" value="10.4" step="any" oninput="calc()"></label>
+<label>Confianza bilateral<select id="c" onchange="calc()"><option value="0.1">90 %</option><option value="0.05" selected>95 %</option><option value="0.01">99 %</option></select></label></div></div>
+<div class="card"><h2>Resultado / Result</h2><div class="kpis" id="kp"></div>
+<p class="src">Método (NIST e-Handbook 6.1.6, leído 2 oct 2026): Cp = (USL-LSL)/(6s), Cpk = mín(USL-media, media-LSL)/(3s). Intervalo de Cp con chi-cuadrado: Cp·√(χ²(α/2; ν)/ν) a Cp·√(χ²(1-α/2; ν)/ν), con ν = n-1 y χ²(p; ν) el cuantil de probabilidad acumulada p. Intervalo de Cpk con la aproximación normal que cita NIST: Cpk ± z(1-α/2)·√(1/(9n) + Cpk²/(2(n-1))). NIST avisa de que n debe ser al menos 25 para que valga y que para estudios de capacidad hacen falta en general n ≥ 100. Cuantil chi-cuadrado propio (gamma incompleta + bisección, contrastado con scipy); los z son constantes. / Cp interval from chi-square, Cpk interval from the normal approximation.</p></div>
+<div class="card"><h2>Intervalos / Intervals</h2><svg id="ch" width="860" height="200" font-size="11"></svg></div>
+<div class="note">Límites / Limits: supone datos normales e independientes y un proceso estable (si no lo está, el índice no significa gran cosa); usa la desviación de la muestra, es decir, capacidad a corto plazo, no rendimiento a largo plazo; la media y s se introducen a mano, aquí no se calculan desde los datos; con n < 25 el aviso rojo indica que el intervalo de Cpk no es fiable. / Normal, stable process; n at least 25.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  const isn = (x) => typeof x === 'number' && isFinite(x);
+  function lgam(x) { const c = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.1208650973866179e-2, -0.5395239384953e-5]; let y = x, t = x + 5.5; t -= (x + 0.5) * Math.log(t); let s = 1.000000000190015; for (let j = 0; j < 6; j++) s += c[j] / ++y; return -t + Math.log(2.5066282746310005 * s / x); }
+  function gp(a, x) { // regularized lower incomplete gamma P(a,x)
+    if (x <= 0) return 0;
+    if (x < a + 1) { let ap = a, sum = 1 / a, del = sum; for (let n = 0; n < 1000; n++) { ap++; del *= x / ap; sum += del; if (Math.abs(del) < Math.abs(sum) * 1e-15) break; } return sum * Math.exp(-x + a * Math.log(x) - lgam(a)); }
+    let b = x + 1 - a, c = 1 / 1e-300, d = 1 / b, h = d; for (let i = 1; i < 1000; i++) { const an = -i * (i - a); b += 2; d = an * d + b; if (Math.abs(d) < 1e-300) d = 1e-300; c = b + an / c; if (Math.abs(c) < 1e-300) c = 1e-300; d = 1 / d; const del = d * c; h *= del; if (Math.abs(del - 1) < 1e-15) break; }
+    return 1 - Math.exp(-x + a * Math.log(x) - lgam(a)) * h;
+  }
+  function chi2cdf(x, k) { return gp(k / 2, x / 2); }
+  function chi2q(p, k) { if (!(p > 0 && p < 1) || !isn(k) || k < 1) return null; let lo = 0, hi = Math.max(10, 4 * k); while (chi2cdf(hi, k) < p) hi *= 2; for (let i = 0; i < 200; i++) { const m = (lo + hi) / 2; if (chi2cdf(m, k) < p) lo = m; else hi = m; } return (lo + hi) / 2; }
+  const ZZ = { 0.1: 1.6448536269514722, 0.05: 1.959963984540054, 0.01: 2.5758293035489004 };
+  function cap(n, mu, s, L, U, al) {
+    const o = { valid: false };
+    if (![n, mu, s, L, U].every(isn) || n < 2 || Math.floor(n) !== n || s <= 0 || U <= L || !ZZ[al]) return o;
+    o.valid = true; o.cp = (U - L) / (6 * s); o.cpk = Math.min(U - mu, mu - L) / (3 * s); const v = n - 1;
+    o.cpLo = o.cp * Math.sqrt(chi2q(al / 2, v) / v); o.cpUp = o.cp * Math.sqrt(chi2q(1 - al / 2, v) / v);
+    const h = ZZ[al] * Math.sqrt(1 / (9 * n) + o.cpk * o.cpk / (2 * (n - 1))); o.cpkLo = o.cpk - h; o.cpkUp = o.cpk + h; o.small = n < 25; o.low = n < 100; o.off = mu < L || mu > U;
+    return o;
+  }
+  return { chi2q, cap };
+})();
+/*ENDCALC*/
+const $ = (i) => document.getElementById(i);
+const f2 = (x) => x.toFixed(2).replace('.', ',');
+function calc() {
+  const g = (k) => parseFloat($(k).value), r = CALC.cap(g('n'), g('mu'), g('s'), g('L'), g('U'), parseFloat($('c').value));
+  $('kp').innerHTML = !r.valid ? '<div class="kpi flag">Entradas no válidas</div>' : '<div class="kpi"><b>' + f2(r.cp) + '</b>Cp (' + f2(r.cpLo) + ' a ' + f2(r.cpUp) + ')</div><div class="kpi"><b>' + f2(r.cpk) + '</b>Cpk (' + f2(r.cpkLo) + ' a ' + f2(r.cpkUp) + ')</div>' + (r.off ? '<div class="kpi flag">La media está fuera de tolerancia</div>' : '') + (r.small ? '<div class="kpi flag">n &lt; 25: intervalo de Cpk no fiable</div>' : r.low ? '<div class="kpi">n &lt; 100: la capacidad es provisional</div>' : '');
+  let o = '<rect width="860" height="200" fill="#fff"/>';
+  if (r.valid) {
+    const W = 700, X0 = 90, xmax = Math.max(2, r.cpUp, r.cpkUp) * 1.05, px = (v) => X0 + Math.max(0, v) / xmax * W;
+    [[r.cp, r.cpLo, r.cpUp, 'Cp', 60, '#00857c'], [r.cpk, r.cpkLo, r.cpkUp, 'Cpk', 110, '#c98a00']].forEach((q) => { o += '<text x="30" y="' + (q[4] + 4) + '">' + q[3] + '</text><line x1="' + px(q[1]).toFixed(1) + '" y1="' + q[4] + '" x2="' + px(q[2]).toFixed(1) + '" y2="' + q[4] + '" stroke="' + q[5] + '" stroke-width="4"/><circle cx="' + px(q[0]).toFixed(1) + '" cy="' + q[4] + '" r="6" fill="' + q[5] + '"/>'; });
+    [1, 1.33, 1.67].forEach((v) => { if (v < xmax) o += '<line x1="' + px(v).toFixed(1) + '" y1="30" x2="' + px(v).toFixed(1) + '" y2="140" stroke="#bbb" stroke-dasharray="4"/><text x="' + (px(v) - 12).toFixed(1) + '" y="155">' + String(v).replace('.', ',') + '</text>'; });
+    o += '<text x="' + X0 + '" y="185">Línea gruesa = intervalo de confianza; punto = estimación; guiones = 1, 1,33 y 1,67 (referencias habituales, no requisitos tuyos).</text>';
+  }
+  $('ch').innerHTML = o;
+}
+calc();
+</script></body></html>

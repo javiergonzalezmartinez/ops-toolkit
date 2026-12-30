@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X20 · Proporción defectuosa: intervalo de confianza</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td:first-child input{min-width:170px}td input{width:100%;font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px}td.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+@media print{header button{display:none}body{background:#fff}}
+td:first-child input{min-width:80px}.row{display:flex;gap:14px;flex-wrap:wrap}.row label{display:flex;flex-direction:column;font-size:11px;color:#5c6b80}.row input{font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px;width:130px}select{font:inherit}td input[type=date]{min-width:125px}
+.m td{text-align:center;padding:6px;border:1px solid #fff;font-weight:600}.m th{text-align:center}select{margin-left:8px}</style></head><body>
+<header><h1>X20 · Proporción defectuosa: intervalo de confianza (ES / EN)</h1><button onclick="loadEx()">Cargar ejemplo / Load example</button><button onclick="addRow()">Añadir lote / Add batch</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data: batches, sample sizes and defect counts are invented. Everything is calculated in this page and nothing is sent anywhere. The interval describes sampling uncertainty only, under random sampling and independent items.</div>
+<main>
+<div class="card"><h2>Nivel de confianza / Confidence level</h2><div class="row"><label>Confianza / Confidence<select id="lvl" onchange="calc()"><option value="90">90 %</option><option value="95" selected>95 %</option><option value="99">99 %</option></select></label><label>Semiancho deseado (puntos) / Desired half-width (points)<input id="hw" type="number" value="2" min="0.1" max="50" step="0.1"></label></div></div>
+<div class="card"><h2>Lotes / Batches</h2>
+<table id="t"><thead><tr><th>Lote / Batch</th><th>Defectuosas x / Defects</th><th>Muestra n / Sample</th><th>p observado</th><th>Wald</th><th>Wilson</th><th>Clopper-Pearson (exacto)</th><th>Regla de tres (si x=0)</th><th>Aviso / Flag</th></tr></thead><tbody></tbody></table>
+<p class="src">Método: intervalos de confianza para una proporción binomial (Wikipedia "Binomial proportion confidence interval", leída 2 oct 2026: el intervalo normal o de Wald tiene problemas con n pequeño o p cerca de 0 o 1; el de Wilson se comporta mejor; Clopper-Pearson es el exacto). Wald: p ± z·raíz(p(1-p)/n). Wilson: (p + z²/2n ± z·raíz(p(1-p)/n + z²/4n²))/(1 + z²/n). Clopper-Pearson: límites donde P(X ≥ x) = α/2 y P(X ≤ x) = α/2 con la binomial exacta, por bisección. Regla de tres: con x = 0, el límite superior aproximado al 95 % es 3/n. Muestra necesaria para un semiancho dado, en el peor caso p = 0,5: n = z²·0,25/h². Valores de z: 1,6449 / 1,9600 / 2,5758 (90 / 95 / 99 %). / Wald, Wilson and exact intervals; rule of three.</p></div>
+<div class="card"><h2>Resumen / Summary</h2><div class="kpis" id="k"></div></div>
+<div class="card"><h2>Intervalos por lote / Intervals by batch</h2><svg id="ch" width="860" height="300" font-size="11"></svg></div>
+<div class="note">Límites / Limits: supone muestreo aleatorio simple de lote grande e ítems independientes; sin corrección por población finita; el intervalo no cubre sesgo de muestreo ni errores de inspección. / Random sampling, independence, no finite-population correction, no inspection error.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  const Z = { 90: 1.6448536269514722, 95: 1.959963984540054, 99: 2.5758293035489004 };
+  const isn = (x) => typeof x === 'number' && isFinite(x);
+  function wald(x, n, z) { const p = x / n, d = z * Math.sqrt(p * (1 - p) / n); return [Math.max(0, p - d), Math.min(1, p + d)]; }
+  function wilson(x, n, z) { const p = x / n, z2 = z * z, den = 1 + z2 / n, c = p + z2 / (2 * n), d = z * Math.sqrt(p * (1 - p) / n + z2 / (4 * n * n)); return [Math.max(0, (c - d) / den), Math.min(1, (c + d) / den)]; }
+  function cdf(k, n, p) { if (k < 0) return 0; if (k >= n) return 1; if (p <= 0) return 1; if (p >= 1) return 0; let lt = n * Math.log(1 - p), s = 0, t = Math.exp(lt); s = t; for (let i = 1; i <= k; i++) { t *= (n - i + 1) / i * p / (1 - p); s += t; } return Math.min(1, s); }
+  function exact(x, n, conf) {
+    const a = (1 - conf / 100) / 2; let lo = 0, hi = 1;
+    if (x > 0) { let l = 0, h = 1; for (let i = 0; i < 100; i++) { const m = (l + h) / 2; if (1 - cdf(x - 1, n, m) < a) l = m; else h = m; } lo = (l + h) / 2; }
+    if (x < n) { let l = 0, h = 1; for (let i = 0; i < 100; i++) { const m = (l + h) / 2; if (cdf(x, n, m) > a) l = m; else h = m; } hi = (l + h) / 2; } 
+    return [lo, hi];
+  }
+  const need = (hwPts, conf) => Math.ceil(Z[conf] * Z[conf] * 0.25 / ((hwPts / 100) * (hwPts / 100)) - 1e-9);
+  function item(c, conf) {
+    const o = { valid: false, p: null, wald: null, wilson: null, exact: null, rule3: null, flag: '' };
+    if (!isn(c.x) || !isn(c.n) || c.n < 1 || c.n > 100000 || Math.floor(c.n) !== c.n || c.x < 0 || Math.floor(c.x) !== c.x || c.x > c.n || !Z[conf]) return o;
+    o.valid = true; o.p = c.x / c.n; const z = Z[conf]; o.wald = wald(c.x, c.n, z); o.wilson = wilson(c.x, c.n, z); o.exact = exact(c.x, c.n, conf);
+    if (c.x === 0) o.rule3 = 3 / c.n;
+    if (c.x === 0 || c.x === c.n) o.flag = 'Wald da ancho cero'; else if (c.n * Math.min(o.p, 1 - o.p) < 5) o.flag = 'Wald poco fiable (n·p < 5)';
+    return o;
+  }
+  function summary(cs, conf, hw) { const R = cs.map((c) => Object.assign({ c: c }, item(c, conf))), V = R.filter((x) => x.valid); return { rows: R, invalid: R.length - V.length, unreliable: V.filter((x) => x.flag).length, need: need(hw, conf), widest: V.slice().sort((a, b) => (b.exact[1] - b.exact[0]) - (a.exact[1] - a.exact[0]) || (a.c.name < b.c.name ? -1 : 1))[0] }; }
+  return { Z: Z, wald: wald, wilson: wilson, cdf: cdf, exact: exact, need: need, item: item, summary: summary };
+})();
+/*ENDCALC*/
+const EX = [['Lote 1 (ficticio)', 0, 50], ['Lote 2 (ficticio)', 2, 80], ['Lote 3 (ficticio)', 6, 200], ['Lote 4 (ficticio)', 15, 60], ['Lote 5 (ficticio)', 30, 1000]];
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+function addRow(v) { v = v || ['Nuevo lote', 1, 100]; const tr = document.createElement('tr');
+  v.forEach((x, i) => { const td = document.createElement('td'), e = document.createElement('input'); if (i > 0) { e.type = 'number'; e.min = 0; e.step = 1; } e.value = x; e.oninput = calc; td.appendChild(e); tr.appendChild(td); });
+  for (let i = 0; i < 6; i++) { const td = document.createElement('td'); td.className = 'r'; tr.appendChild(td); } document.querySelector('#t tbody').appendChild(tr); calc(); }
+function loadEx() { document.querySelector('#t tbody').innerHTML = ''; EX.forEach(addRow); }
+const pc = (x) => (100 * x).toFixed(2) + ' %', iv = (a) => pc(a[0]) + ' a ' + pc(a[1]);
+function calc() {
+  const conf = +document.getElementById('lvl').value, hw = +document.getElementById('hw').value, trs = Array.from(document.querySelectorAll('#t tbody tr'));
+  const cs = trs.map((tr) => { const c = tr.children, n = (i) => c[i].firstChild.value === '' ? NaN : +c[i].firstChild.value; return { name: c[0].firstChild.value, x: n(1), n: n(2) }; });
+  const S = CALC.summary(cs, conf, hw);
+  S.rows.forEach((x, i) => { const t = trs[i].children; t[3].textContent = x.valid ? pc(x.p) : 'inválido'; t[4].textContent = x.valid ? iv(x.wald) : ''; t[5].textContent = x.valid ? iv(x.wilson) : ''; t[6].textContent = x.valid ? iv(x.exact) : ''; t[7].textContent = x.valid && x.rule3 !== null ? 'hasta ' + pc(x.rule3) + ' (95 %)' : ''; t[8].textContent = x.flag; t[8].className = 'r flag'; });
+  document.getElementById('k').innerHTML = [['Lotes', cs.length], ['Con aviso de Wald', S.unreliable], ['Muestra para ±' + hw + ' puntos al ' + conf + ' % (peor caso)', S.need.toLocaleString('es-ES')], ['Intervalo exacto más ancho', S.widest ? S.widest.c.name : 'n/d'], ['Inválidos', S.invalid]].map((a) => '<div class="kpi">' + a[0] + '<b>' + esc(a[1]) + '</b></div>').join('');
+  const V = S.rows.filter((x) => x.valid), svg = document.getElementById('ch'); if (!V.length) { svg.innerHTML = ''; return; }
+  const W = 860, H = 300, L = 150, B = 30, T = 10, R = 20, mx = Math.min(1, Math.max.apply(null, V.map((x) => Math.max(x.exact[1], x.wald[1], x.wilson[1]))) * 1.1 + 0.005), X = (p) => L + p / mx * (W - L - R), rh = (H - T - B) / V.length;
+  let s = ''; for (let i = 0; i <= 5; i++) { const p = mx * i / 5; s += '<line x1="' + X(p) + '" x2="' + X(p) + '" y1="' + T + '" y2="' + (H - B) + '" stroke="#dde3ea"/><text x="' + X(p) + '" y="' + (H - B + 16) + '" text-anchor="middle">' + (100 * p).toFixed(1) + ' %</text>'; }
+  V.forEach((x, i) => { const y = T + rh * i + rh / 2; s += '<text x="' + (L - 6) + '" y="' + (y + 4) + '" text-anchor="end">' + esc(x.c.name) + '</text>'; [[x.wald, '#c98a00', -8], [x.wilson, '#00857c', 0], [x.exact, '#14213d', 8]].forEach((a) => { s += '<line x1="' + X(a[0][0]) + '" x2="' + X(a[0][1]) + '" y1="' + (y + a[2]) + '" y2="' + (y + a[2]) + '" stroke="' + a[1] + '" stroke-width="4"/>'; }); s += '<circle cx="' + X(x.p) + '" cy="' + y + '" r="3.5" fill="#8a1f11"/>'; });
+  s += '<text x="' + (W - R) + '" y="' + (T + 10) + '" text-anchor="end">ámbar: Wald · verde: Wilson · negro: exacto · punto: p observado</text>';
+  svg.innerHTML = s;
+}
+document.getElementById('hw').oninput = calc;
+loadEx();
+</script></body></html>

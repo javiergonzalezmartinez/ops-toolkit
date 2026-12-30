@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X37 · Intervalo t para una media</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td:first-child input{min-width:170px}td input{width:100%;font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px}td.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+@media print{header button{display:none}body{background:#fff}}
+td:first-child input{min-width:80px}.row{display:flex;gap:14px;flex-wrap:wrap}.row label{display:flex;flex-direction:column;font-size:11px;color:#5c6b80}.row input{font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px;width:130px}select{font:inherit}td input[type=date]{min-width:125px}
+.m td{text-align:center;padding:6px;border:1px solid #fff;font-weight:600}.m th{text-align:center}select{margin-left:8px}</style></head><body>
+<header><h1>X37 · Intervalo de confianza t para una media (ES / EN)</h1><button onclick="calc()">Calcular / Calculate</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data (the measurements are invented). Calculated in this page, nothing is sent anywhere.</div>
+<main>
+<div class="card"><h2>Entradas / Inputs</h2>
+<div class="row"><label>Confianza % / Confidence %<input id="cf" value="95" oninput="calc()"></label><label>Valor de referencia μ0 / Reference μ0<input id="m0" value="10" oninput="calc()"></label></div>
+<p class="src">Una medición por línea. / One measurement per line.</p>
+<textarea id="dt" rows="8" style="width:100%;font:12px monospace" oninput="calc()">10.2
+9.8
+10.4
+10.1
+10.6
+9.9
+10.3
+10.5
+10.2
+10.4</textarea></div>
+<div class="card"><h2>Resultado / Result</h2><div class="kpis" id="kp"></div>
+<p class="src">Método: la fuente (Wikipedia "Student's t-distribution", leída 2 oct 2026) da s² = Σ(xᵢ-x̄)²/(n-1) y que t = (x̄-μ)/(s/√n) sigue una t de Student con n-1 grados de libertad. El intervalo x̄ ± t(1-α/2; n-1)·s/√n y el p-valor bilateral los deduzco yo de ese resultado (la página no los escribe tal cual). El cuantil t se calcula aquí con la beta incompleta regularizada (fracción continua, implementación mía) y bisección; comprobado contra scipy en las pruebas. / Interval and two-sided p-value are my own derivation from the stated result.</p></div>
+<div class="card"><h2>Datos e intervalo / Data and interval</h2><svg id="c1" width="860" height="170" font-size="11"></svg></div>
+<div class="note">Límites / Limits: supone datos independientes y aproximadamente normales; con pocos datos o con valores atípicos el intervalo es poco fiable. Un intervalo que no contiene μ0 indica diferencia detectable, no que la diferencia importe en la práctica. / Assumes independent, roughly normal data.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  const isn = (x) => typeof x === 'number' && isFinite(x);
+  function parse(t) { return String(t).split(/\n/).map((l) => l.trim()).filter((l) => l.length).map((l) => parseFloat(l.replace(',', '.'))); }
+  function lgam(x) { const c = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.1208650973866179e-2, -0.5395239384953e-5]; let y = x, t = x + 5.5; t -= (x + 0.5) * Math.log(t); let s = 1.000000000190015; for (let j = 0; j < 6; j++) s += c[j] / ++y; return -t + Math.log(2.5066282746310005 * s / x); }
+  function bcf(a, b, x) { const T = 1e-300; let qab = a + b, qap = a + 1, qam = a - 1, c = 1, d = 1 - qab * x / qap; if (Math.abs(d) < T) d = T; d = 1 / d; let h = d; for (let m = 1; m <= 500; m++) { const m2 = 2 * m; let aa = m * (b - m) * x / ((qam + m2) * (a + m2)); d = 1 + aa * d; if (Math.abs(d) < T) d = T; c = 1 + aa / c; if (Math.abs(c) < T) c = T; d = 1 / d; h *= d * c; aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2)); d = 1 + aa * d; if (Math.abs(d) < T) d = T; c = 1 + aa / c; if (Math.abs(c) < T) c = T; d = 1 / d; const del = d * c; h *= del; if (Math.abs(del - 1) < 1e-15) break; } return h; }
+  function ibeta(a, b, x) { if (x <= 0) return 0; if (x >= 1) return 1; const bt = Math.exp(lgam(a + b) - lgam(a) - lgam(b) + a * Math.log(x) + b * Math.log(1 - x)); return x < (a + 1) / (a + b + 2) ? bt * bcf(a, b, x) / a : 1 - bt * bcf(b, a, 1 - x) / b; }
+  function tcdf(t, v) { const x = v / (v + t * t), p = 0.5 * ibeta(v / 2, 0.5, x); return t > 0 ? 1 - p : p; }
+  function tq(p, v) { if (!(p > 0 && p < 1)) return null; let lo = -1, hi = 1; while (tcdf(lo, v) > p) lo *= 2; while (tcdf(hi, v) < p) hi *= 2; for (let i = 0; i < 200; i++) { const m = (lo + hi) / 2; if (tcdf(m, v) < p) lo = m; else hi = m; } return (lo + hi) / 2; }
+  function tci(x, conf, mu0) {
+    const o = { valid: false };
+    if (x.length < 2 || x.some((v) => !isn(v)) || !(conf > 0 && conf < 100) || !isn(mu0)) return o;
+    const n = x.length, m = x.reduce((a, v) => a + v, 0) / n, s = Math.sqrt(x.reduce((a, v) => a + (v - m) * (v - m), 0) / (n - 1)), se = s / Math.sqrt(n), tc = tq(1 - (1 - conf / 100) / 2, n - 1);
+    o.valid = true; o.n = n; o.mean = m; o.sd = s; o.se = se; o.tcrit = tc; o.lo = m - tc * se; o.hi = m + tc * se; o.x = x;
+    if (se > 0) { o.t = (m - mu0) / se; o.p = 2 * (1 - tcdf(Math.abs(o.t), n - 1)); } else { o.t = null; o.p = null; } return o;
+  }
+  return { parse, tci, tq, tcdf };
+})();
+/*ENDCALC*/
+const $ = (i) => document.getElementById(i);
+const f3 = (x) => x.toFixed(3).replace('.', ',');
+const fp = (x) => (x < 0.001 ? '< 0,001' : f3(x));
+function calc() {
+  const r = CALC.tci(CALC.parse($('dt').value), parseFloat($('cf').value.replace(',', '.')), parseFloat($('m0').value.replace(',', '.')));
+  if (!r.valid) { $('kp').innerHTML = '<div class="kpi flag">Entradas no válidas (mínimo 2 valores; confianza entre 0 y 100)</div>'; $('c1').innerHTML = ''; return; }
+  $('kp').innerHTML = '<div class="kpi"><b>' + r.n + '</b>datos' + (r.n < 10 ? ' (pocos)' : '') + '</div><div class="kpi"><b>' + f3(r.mean) + '</b>media x̄</div><div class="kpi"><b>' + f3(r.sd) + '</b>desviación s</div><div class="kpi"><b>' + f3(r.lo) + ' a ' + f3(r.hi) + '</b>intervalo (t = ' + f3(r.tcrit) + ', ' + (r.n - 1) + ' g.l.)</div>' + (r.p === null ? '<div class="kpi flag"><b>s = 0</b>sin contraste posible</div>' : '<div class="kpi ' + (r.p < 1 - parseFloat($('cf').value.replace(',', '.')) / 100 ? 'flag' : 'ok') + '"><b>p ' + (r.p < 0.001 ? '' : '= ') + fp(r.p) + '</b>frente a μ0 (bilateral)</div>');
+  const x = r.x, lo = Math.min.apply(null, x.concat([r.lo, parseFloat($('m0').value.replace(',', '.'))])), hi = Math.max.apply(null, x.concat([r.hi, parseFloat($('m0').value.replace(',', '.'))])), pad = (hi - lo) * 0.08 || 1, X0 = 40, W = 780, px = (v) => X0 + (v - (lo - pad)) / (hi - lo + 2 * pad) * W, m0 = parseFloat($('m0').value.replace(',', '.'));
+  let o = '<rect width="860" height="170" fill="#fff"/><line x1="' + X0 + '" y1="120" x2="' + (X0 + W) + '" y2="120" stroke="#999"/>';
+  x.forEach((v, i) => { o += '<circle cx="' + px(v).toFixed(1) + '" cy="' + (100 - (i % 3) * 8) + '" r="4" fill="#9fb3c8"/>'; });
+  o += '<rect x="' + px(r.lo).toFixed(1) + '" y="52" width="' + (px(r.hi) - px(r.lo)).toFixed(1) + '" height="14" fill="#00857c" opacity=".35"/><line x1="' + px(r.mean).toFixed(1) + '" y1="46" x2="' + px(r.mean).toFixed(1) + '" y2="72" stroke="#00857c" stroke-width="3"/><line x1="' + px(m0).toFixed(1) + '" y1="30" x2="' + px(m0).toFixed(1) + '" y2="125" stroke="#8a1f11" stroke-dasharray="5"/><text x="' + (px(m0) + 4).toFixed(1) + '" y="40" fill="#8a1f11">μ0</text><text x="' + X0 + '" y="145" fill="#5c6b80">gris: datos · verde: x̄ e intervalo · rojo: μ0</text><text x="' + X0 + '" y="162">' + (lo - pad).toFixed(2) + '</text><text x="' + (X0 + W - 30) + '" y="162">' + (hi + pad).toFixed(2) + '</text>';
+  $('c1').innerHTML = o;
+}
+calc();
+</script></body></html>

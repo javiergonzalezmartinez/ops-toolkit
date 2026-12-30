@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X09 · Colas: ley de Little y M/M/c</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td:first-child input{min-width:170px}td input{width:100%;font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px}td.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+@media print{header button{display:none}body{background:#fff}}
+td:first-child input{min-width:80px}.row{display:flex;gap:14px;flex-wrap:wrap}.row label{display:flex;flex-direction:column;font-size:11px;color:#5c6b80}.row input{font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px;width:130px}select{font:inherit}td input[type=date]{min-width:125px}
+table.s td,table.s th{text-align:right}</style></head><body>
+<header><h1>X09 · Colas: ley de Little y M/M/c (ES / EN)</h1><button onclick="loadEx()">Cargar ejemplo / Load example</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data: the arrival rate and service time are invented (no real station or system). Edit the cells; everything is calculated in this page and nothing is sent anywhere. It is an analytic model, not a simulation of a real plant.</div>
+<main>
+<div class="card"><h2>Parámetros / Parameters</h2><div class="row">
+<label>Llegadas por hora / Arrivals per hour (&lambda;)<input id="lam" type="number" value="30" min="0" step="any"></label>
+<label>Tiempo medio de servicio, min / Mean service time, min<input id="svc" type="number" value="5" min="0" step="any"></label>
+<label>Máx. espera media en cola, min / Max mean wait in queue, min<input id="tgt" type="number" value="2" min="0" step="any"></label>
+<label>Servidores a mostrar (hasta) / Servers to show (up to)<input id="cmax" type="number" value="8" min="1" max="20"></label></div>
+<p class="src">Modelo M/M/c: llegadas de Poisson, servicio exponencial, c servidores iguales, cola infinita, orden de llegada (Wikipedia "M/M/c queue", leída 2 oct 2026). Utilización &rho; = &lambda;/(c&mu;), estable solo si &rho; &lt; 1. Probabilidad de que un cliente espere (fórmula de Erlang C): C(c, &lambda;/&mu;) = [ (c&rho;)^c / c! &middot; 1/(1-&rho;) ] / [ &Sigma;(k=0..c-1) (c&rho;)^k/k! + (c&rho;)^c/c! &middot; 1/(1-&rho;) ] (misma fuente). Ley de Little (Wikipedia "Little's law"): L = &lambda;W; su ejemplo (L=2, &lambda;=10, W=0,2) es un test. Espera media en cola Wq = C/(c&mu; - &lambda;), Lq = &lambda;Wq y W = Wq + 1/&mu; son consecuencias estándar que NO leí literalmente en esa fuente: se comprueban aquí contra el caso c=1 (M/M/1: Wq = &rho;/(&mu;-&lambda;)) y contra Little. El cálculo de C usa la recurrencia de Erlang B (implementación propia, comparada con la fórmula directa en los tests). / Wq, Lq, W are standard consequences, checked in tests against M/M/1 and Little; not read verbatim in the source.</p></div>
+<div class="card"><h2>Resumen / Summary</h2><div class="kpis" id="k"></div></div>
+<div class="card"><h2>Comparación por número de servidores / By number of servers</h2>
+<table class="s" id="t"><thead><tr><th>c</th><th>&rho;</th><th>P(esperar) / P(wait)</th><th>Wq, min</th><th>Lq</th><th>W, min</th><th>L</th><th>Cumple objetivo / Meets target</th></tr></thead><tbody></tbody></table></div>
+<div class="card"><h2>Espera media en cola vs servidores / Mean queue wait vs servers</h2><svg id="ch" width="860" height="250" font-size="11"></svg></div>
+<div class="note">Límites / Limits: supone llegadas aleatorias (Poisson) y servicio exponencial, que rara vez se cumplen del todo en una planta (turnos, lotes, averías); las medias no dicen nada de los picos; con &rho; &ge; 1 la cola crece sin límite y no se calcula. / Real lines have batches, shifts, breakdowns; averages hide peaks.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  function erlangC(c, a) { // a = lambda/mu offered load; needs a < c
+    if (!(c >= 1) || Math.floor(c) !== c || !(a >= 0) || !(a < c)) return null;
+    let B = 1; for (let k = 1; k <= c; k++) B = a * B / (k + a * B);
+    return B / (1 - (a / c) * (1 - B));
+  }
+  function direct(c, a) { const rho = a / c; let s = 0, f = 1; for (let k = 0; k < c; k++) { if (k > 0) f *= k; s += Math.pow(a, k) / f; } f = 1; for (let k = 2; k <= c; k++) f *= k; const t = Math.pow(a, c) / f / (1 - rho); return t / (s + t); }
+  function model(lamH, svcMin, c) {
+    const o = { ok: false, rho: null, pw: null, wq: null, lq: null, w: null, l: null };
+    if (!(lamH >= 0) || !(svcMin > 0) || !isFinite(lamH) || !isFinite(svcMin) || !(c >= 1) || Math.floor(c) !== c) return o;
+    const lam = lamH / 60, mu = 1 / svcMin, a = lam / mu; o.rho = a / c;
+    if (a === 0) { o.ok = true; o.pw = 0; o.wq = 0; o.lq = 0; o.w = svcMin; o.l = 0; return o; }
+    if (o.rho >= 1) return o;
+    o.ok = true; o.pw = erlangC(c, a); o.wq = o.pw / (c * mu - lam); o.lq = lam * o.wq; o.w = o.wq + svcMin; o.l = lam * o.w; return o;
+  }
+  function sweep(lamH, svcMin, cmax, target) {
+    const rows = []; for (let c = 1; c <= cmax; c++) { const m = model(lamH, svcMin, c); m.c = c; m.meets = m.ok && m.wq <= target; rows.push(m); }
+    const first = rows.find((r) => r.meets); const stable = rows.find((r) => r.ok);
+    return { rows: rows, minC: first ? first.c : null, minStable: stable ? stable.c : null };
+  }
+  return { erlangC: erlangC, direct: direct, model: model, sweep: sweep };
+})();
+/*ENDCALC*/
+function f2(v) { return v === null ? 'n/d' : v.toFixed(2); }
+function calc() {
+  const lam = +document.getElementById('lam').value, svc = +document.getElementById('svc').value, tgt = +document.getElementById('tgt').value, cmax = Math.max(1, Math.min(20, Math.floor(+document.getElementById('cmax').value || 1)));
+  const S = CALC.sweep(lam, svc, cmax, tgt), tb = document.querySelector('#t tbody');
+  tb.innerHTML = S.rows.map((r) => '<tr><td>' + r.c + '</td><td>' + (r.rho === null ? 'n/d' : (r.rho * 100).toFixed(1) + '%') + '</td>' + (r.ok ? '<td>' + (r.pw * 100).toFixed(1) + '%</td><td>' + f2(r.wq) + '</td><td>' + f2(r.lq) + '</td><td>' + f2(r.w) + '</td><td>' + f2(r.l) + '</td><td class="' + (r.meets ? 'ok' : 'flag') + '">' + (r.meets ? 'sí' : 'no') + '</td>' : '<td colspan="5" class="flag">inestable (&rho; &ge; 1) / unstable</td><td class="flag">no</td>') + '</tr>').join('');
+  document.getElementById('k').innerHTML = [['Carga ofrecida a = &lambda;/&mu;', f2(lam / 60 * svc) + ' Erl'], ['Mínimo de servidores estable', S.minStable === null ? 'n/d' : S.minStable], ['Mínimo que cumple el objetivo', S.minC === null ? 'ninguno en el rango' : S.minC]].map((a) => '<div class="kpi">' + a[0] + '<b>' + a[1] + '</b></div>').join('');
+  const svg = document.getElementById('ch'), ok = S.rows.filter((r) => r.ok), mx = Math.max(0.01, ...ok.map((r) => r.wq), tgt || 0), bw = Math.min(60, 780 / S.rows.length - 8);
+  let s = '<text x="4" y="12" fill="#5c6b80">Wq en minutos por c (rojo = inestable, línea = objetivo)</text>';
+  S.rows.forEach((r, i) => { const x = 30 + i * (bw + 8); if (r.ok) { const h = 160 * r.wq / mx; s += '<rect x="' + x + '" y="' + (200 - h) + '" width="' + bw + '" height="' + h + '" fill="' + (r.meets ? '#00857c' : '#c98a00') + '"/><text x="' + (x + bw / 2) + '" y="' + (196 - h) + '" text-anchor="middle">' + r.wq.toFixed(1) + '</text>'; } else s += '<rect x="' + x + '" y="40" width="' + bw + '" height="160" fill="#c0392b" opacity="0.25"/><text x="' + (x + bw / 2) + '" y="125" text-anchor="middle" fill="#8a1f11">inest.</text>'; s += '<text x="' + (x + bw / 2) + '" y="216" text-anchor="middle">c=' + r.c + '</text>'; });
+  const ty = 200 - 160 * (tgt || 0) / mx; s += '<line x1="20" x2="850" y1="' + ty + '" y2="' + ty + '" stroke="#14213d" stroke-dasharray="4"/>';
+  svg.innerHTML = s;
+}
+function loadEx() { document.getElementById('lam').value = 30; document.getElementById('svc').value = 5; document.getElementById('tgt').value = 2; document.getElementById('cmax').value = 8; calc(); }
+['lam', 'svc', 'tgt', 'cmax'].forEach((i) => document.getElementById(i).oninput = calc);
+loadEx();
+</script></body></html>

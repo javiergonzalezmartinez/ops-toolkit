@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X56 · Gage R&amp;R (ANOVA)</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px;overflow-x:auto}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px;min-width:560px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+svg{max-width:100%;height:auto;display:block}
+@media print{header button{display:none}body{background:#fff}}
+textarea{width:100%;font:12px ui-monospace,monospace;border:1px solid #c9d1db;border-radius:3px;padding:5px}</style></head><body>
+<header><h1>X56 · Gage R&amp;R (método ANOVA): ¿cuánta variación aporta el sistema de medida? (ES / EN)</h1><button onclick="calc()">Calcular / Calculate</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data: the crossed Gage R&amp;R study of the BPI Consulting newsletters (3 operators × 5 parts × 3 trials). Calculated in this page, nothing is sent anywhere.</div>
+<main>
+<div class="card"><h2>Entradas / Inputs</h2>
+<label class="src" style="display:block">Una línea por operador y pieza: <code>operador pieza valor1 valor2 valor3 …</code> (espacios o comas, punto decimal). Diseño cruzado y balanceado: mismos operadores, mismas piezas y mismo número de repeticiones en todas las líneas. / One line per operator and part: <code>operator part v1 v2 v3 …</code>. Crossed, balanced design.</label>
+<textarea id="tb" rows="15" oninput="calc()">A 1 3.29 3.41 3.64
+A 2 2.44 2.32 2.42
+A 3 4.34 4.17 4.27
+A 4 3.47 3.5 3.64
+A 5 2.2 2.08 2.16
+B 1 3.08 3.25 3.07
+B 2 2.53 1.78 2.32
+B 3 4.19 3.94 4.34
+B 4 3.01 4.03 3.2
+B 5 2.44 1.8 1.72
+C 1 3.04 2.89 2.85
+C 2 1.62 1.87 2.04
+C 3 3.88 4.09 3.67
+C 4 3.14 3.2 3.11
+C 5 1.54 1.93 1.55</textarea>
+<p class="src">Mínimo 2 operadores, 2 piezas y 2 repeticiones. Las piezas deben cubrir el rango real de producción: ambos porcentajes se miden contra la variación total del estudio. / Parts must cover the real production range.</p></div>
+<div class="card"><h2>Resultado / Result</h2><div class="kpis" id="kp"></div>
+<table id="at" style="margin-top:8px"></table>
+<table id="vt" style="margin-top:8px"></table>
+<p class="src">Método (BPI Consulting, spcforexcel.com, «ANOVA Gage R&amp;R» partes 1-3, datos de su boletín de diciembre de 2007, leídos 27 oct 2026): ANOVA cruzado con interacción; σ²repetibilidad = CM_equipo, σ²interacción = máx(0,(CM_int − CM_equipo)/r), σ²operadores = máx(0,(CM_op − CM_int)/(n·r)), σ²piezas = máx(0,(CM_piezas − CM_int)/(k·r)). Su tabla ANOVA (SC 1,630 / 28,909 / 0,065 / 1,712 / 32,317; p de la interacción 0,9964), sus varianzas con interacción (GRR 0,1109, 12,14 %) y sin ella (0,0980, 10,94 %) y su salida tipo AIAG (% de variación de estudio 33,07 % sin interacción) están en las pruebas.<br><b>Dos métricas distintas, no mezclar:</b> el <b>% de contribución de varianza</b> reparte la varianza total (las varianzas son aditivas); el <b>% de variación de estudio</b> reparte desviaciones típicas (no aditivas) y es la salida que muestra AIAG. Los cortes &lt;10 % aceptable / 10-30 % condicional / &gt;30 % a mejorar son la <b>convención AIAG MSA aplicada al % de variación de estudio</b> (y al % de tolerancia, que esta página no calcula); BPI Consulting propone en su lugar exigir ≤10 % de <b>contribución de varianza</b> (su criterio, alineado con el «discrimination ratio» de Wheeler). El ndc (parte entera de 1,41·σ_piezas/σ_GRR, exigir ≥ 5) es convención del manual MSA de AIAG. Ninguno de los tres criterios procede de los boletines: aquí se etiquetan como convenciones ajenas a la fuente.</p></div>
+<div class="card"><h2>% de variación de estudio (cortes AIAG 10/30) / % study variation (AIAG 10/30 bands)</h2><svg id="ch" viewBox="0 0 860 210" font-size="11"></svg></div>
+<div class="note">Límites / Limits: solo diseños cruzados balanceados (para piezas destructivas hace falta un diseño anidado); los componentes negativos se truncan a cero, como hace la fuente; la interacción solo se fusiona con el error cuando su p &gt; 0,25 (convención habitual, indicada por la fuente); el %GRR contra el total del estudio solo es interpretable si las piezas representan la producción; con tolerancias conviene además el %GRR contra la tolerancia, que esta página no calcula. / Crossed balanced designs only; negative components truncated to zero.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  const isn = (x) => typeof x === 'number' && isFinite(x);
+  function lgam(x) { const c = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.1208650973866179e-2, -0.5395239384953e-5]; let y = x, t = x + 5.5; t -= (x + 0.5) * Math.log(t); let s = 1.000000000190015; for (let j = 0; j < 6; j++) s += c[j] / ++y; return -t + Math.log(2.5066282746310005 * s / x); }
+  function betacf(a, b, x) { const MAXIT = 300, EPS = 3e-16, FPMIN = 1e-300; let qab = a + b, qap = a + 1, qam = a - 1, c = 1, d = 1 - qab * x / qap; if (Math.abs(d) < FPMIN) d = FPMIN; d = 1 / d; let h = d; for (let m = 1; m <= MAXIT; m++) { const m2 = 2 * m; let aa = m * (b - m) * x / ((qam + m2) * (a + m2)); d = 1 + aa * d; if (Math.abs(d) < FPMIN) d = FPMIN; c = 1 + aa / c; if (Math.abs(c) < FPMIN) c = FPMIN; d = 1 / d; h *= d * c; aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2)); d = 1 + aa * d; if (Math.abs(d) < FPMIN) d = FPMIN; c = 1 + aa / c; if (Math.abs(c) < FPMIN) c = FPMIN; d = 1 / d; const del = d * c; h *= del; if (Math.abs(del - 1) < EPS) break; } return h; }
+  function ibeta(x, a, b) { if (x <= 0) return 0; if (x >= 1) return 1; const bt = Math.exp(lgam(a + b) - lgam(a) - lgam(b) + a * Math.log(x) + b * Math.log(1 - x)); return x < (a + 1) / (a + b + 2) ? bt * betacf(a, b, x) / a : 1 - bt * betacf(b, a, 1 - x) / b; }
+  function fsf(f, d1, d2) { if (f <= 0) return 1; return ibeta(d2 / (d2 + d1 * f), d2 / 2, d1 / 2); }
+  function parse(t) {
+    return String(t).split(/\n/).map((l) => l.trim()).filter((l) => l.length).map((l) => {
+      const p = l.split(/[\s,;]+/);
+      return { op: p[0], part: p[1], vals: p.slice(2).map(Number) };
+    });
+  }
+
+  function grr(rows) {
+    if (!rows.length) return { ok: false, why: 'Sin datos / no data' };
+    if (rows.some((r) => !r.op || !r.part || r.vals.length < 2 || r.vals.some((v) => !isn(v)))) return { ok: false, why: 'Cada línea necesita operador, pieza y al menos 2 valores numéricos / each line needs operator, part and at least 2 numeric values' };
+    const ops = [...new Set(rows.map((r) => r.op))].sort();
+    const r0 = rows[0].vals.length;
+    if (rows.some((r) => r.vals.length !== r0)) return { ok: false, why: 'Distinto número de repeticiones / unequal replication counts' };
+    const parts = [...new Set(rows.filter((r) => r.op === ops[0]).map((r) => r.part))].sort();
+    for (const op of ops) {
+      const ps = rows.filter((r) => r.op === op).map((r) => r.part).sort();
+      if (ps.length !== parts.length || ps.some((p, i) => p !== parts[i])) return { ok: false, why: 'Diseño no balanceado: cada operador debe medir las mismas piezas / unbalanced design' };
+    }
+    const k = ops.length, n = parts.length, r = r0;
+    if (k < 2 || n < 2) return { ok: false, why: 'Mínimo 2 operadores y 2 piezas / at least 2 operators and 2 parts' };
+    const cell = {}; rows.forEach((row) => { cell[row.op + '|' + row.part] = row.vals; });
+    const all = rows.flatMap((row) => row.vals);
+    const grand = all.reduce((a, v) => a + v, 0) / all.length;
+    const om = {}, pm = {};
+    ops.forEach((op) => { om[op] = parts.flatMap((p) => cell[op + '|' + p]).reduce((a, v) => a + v, 0) / (n * r); });
+    parts.forEach((p) => { pm[p] = ops.flatMap((op) => cell[op + '|' + p]).reduce((a, v) => a + v, 0) / (k * r); });
+    const ssT = all.reduce((a, v) => a + (v - grand) * (v - grand), 0);
+    const ssO = n * r * ops.reduce((a, op) => a + (om[op] - grand) * (om[op] - grand), 0);
+    const ssP = k * r * parts.reduce((a, p) => a + (pm[p] - grand) * (pm[p] - grand), 0);
+    let ssE = 0; ops.forEach((op) => parts.forEach((p) => { const m = cell[op + '|' + p].reduce((a, v) => a + v, 0) / r; ssE += cell[op + '|' + p].reduce((a, v) => a + (v - m) * (v - m), 0); }));
+    const ssOP = ssT - ssO - ssP - ssE;
+    const dfO = k - 1, dfP = n - 1, dfOP = (k - 1) * (n - 1), dfE = k * n * (r - 1), dfT = k * n * r - 1;
+    const msO = ssO / dfO, msP = ssP / dfP, msOP = ssOP / dfOP, msE = ssE / dfE;
+    const fO = msOP > 0 ? msO / msOP : null, fP = msOP > 0 ? msP / msOP : null, fOP = msE > 0 ? msOP / msE : null;
+    const pO = fO === null ? null : fsf(fO, dfO, dfOP), pP = fP === null ? null : fsf(fP, dfP, dfOP), pOP = fOP === null ? null : fsf(fOP, dfOP, dfE);
+    function variant(pool) {
+      // with interaction kept, operator/part components are estimated against the interaction MS;
+      // when the interaction is pooled into the equipment error, they are estimated against the pooled MS.
+      const msE2 = pool ? (ssOP + ssE) / (dfOP + dfE) : msE;
+      const msB = pool ? msE2 : msOP;
+      const vInt = pool ? 0 : Math.max(0, (msOP - msE) / r);
+      const c = { vE: msE2, vOp: Math.max(0, (msO - msB) / (n * r)), vPart: Math.max(0, (msP - msB) / (k * r)) };
+      const vGRR = c.vE + c.vOp + vInt, vTot = vGRR + c.vPart;
+      const pc = (x) => vTot > 0 ? 100 * x / vTot : 0;
+      const sv = (x) => vTot > 0 ? 100 * Math.sqrt(x / vTot) : 0;
+      const ndc = vGRR > 0 ? Math.max(1, Math.floor(1.41 * Math.sqrt(c.vPart / vGRR))) : (c.vPart > 0 ? Infinity : 1);
+      return { vE: c.vE, vOp: c.vOp, vInt, vPart: c.vPart, vGRR, vTot, cE: pc(c.vE), cOp: pc(c.vOp), cInt: pc(vInt), cPart: pc(c.vPart), cGRR: pc(vGRR), sE: sv(c.vE), sOp: sv(c.vOp), sInt: sv(vInt), sPart: sv(c.vPart), sGRR: sv(vGRR), ndc };
+    }
+    const pooled = pOP !== null && pOP > 0.25;
+    return { ok: true, k, n, r, dfO, dfP, dfOP, dfE, dfT, ssO, ssP, ssOP, ssE, ssT, msO, msP, msOP, msE, fO, fP, fOP, pO, pP, pOP, keep: variant(false), pool: variant(true), pooled };
+  }
+  return { parse, grr, fsf };
+})();
+/*ENDCALC*/
+const $ = (i) => document.getElementById(i);
+const f2 = (x) => x.toFixed(2).replace('.', ','), f3 = (x) => x.toFixed(3).replace('.', ','), f4 = (x) => x.toFixed(4).replace('.', ',');
+function verdicts(v) {
+  const out = [];
+  if (v.sGRR < 10) out.push({ t: 'AIAG (% var. estudio ' + f2(v.sGRR) + ' %): aceptable / acceptable', c: 'ok' });
+  else if (v.sGRR <= 30) out.push({ t: 'AIAG (% var. estudio ' + f2(v.sGRR) + ' %): condicional / conditional', c: '' });
+  else out.push({ t: 'AIAG (% var. estudio ' + f2(v.sGRR) + ' %): a mejorar / needs improvement', c: 'flag' });
+  out.push(v.cGRR <= 10
+    ? { t: 'BPI/Wheeler (% contribución ' + f2(v.cGRR) + ' % ≤ 10 %): supera / passes', c: 'ok' }
+    : { t: 'BPI/Wheeler (% contribución ' + f2(v.cGRR) + ' % > 10 %): no supera / fails', c: 'flag' });
+  out.push(v.ndc >= 5
+    ? { t: 'AIAG ndc (' + (v.ndc === Infinity ? '∞' : v.ndc) + ' ≥ 5): supera / passes', c: 'ok' }
+    : { t: 'AIAG ndc (' + (v.ndc === Infinity ? '∞' : v.ndc) + ' < 5): no supera / fails', c: 'flag' });
+  return out;
+}
+function calc() {
+  const r = CALC.grr(CALC.parse($('tb').value));
+  if (!r.ok) { $('kp').innerHTML = '<div class="kpi"><b class="flag">' + r.why + '</b></div>'; $('at').innerHTML = ''; $('vt').innerHTML = ''; $('ch').innerHTML = ''; return; }
+  const v = r.pooled ? r.pool : r.keep;
+  $('kp').innerHTML =
+    '<div class="kpi">%GRR var. estudio / study var<b>' + f2(v.sGRR) + ' %</b></div>' +
+    '<div class="kpi">%GRR contribución / contribution<b>' + f2(v.cGRR) + ' %</b></div>' +
+    '<div class="kpi">ndc<b>' + (v.ndc === Infinity ? '∞' : v.ndc) + '</b></div>' +
+    '<div class="kpi">Diseño / design<b style="font-size:13px">' + r.k + ' op × ' + r.n + ' piezas × ' + r.r + ' rep</b></div>' +
+    verdicts(v).map((x) => '<div class="kpi"><b class="' + x.c + '" style="font-size:12px">' + x.t + '</b></div>').join('') +
+    (r.pooled ? '<div class="kpi"><b style="font-size:12px">Interacción fusionada con el error (p = ' + f4(r.pOP) + ' &gt; 0,25) / interaction pooled</b></div>' : '');
+  const pf = (x) => x === null ? '—' : (x < 0.00005 ? '<0,0001' : f4(x));
+  $('at').innerHTML = '<tr><th>Fuente / source</th><th class="r">gl / df</th><th class="r">SC / SS</th><th class="r">CM / MS</th><th class="r">F</th><th class="r">p</th></tr>' +
+    '<tr><td>Operadores / operators</td><td class="r">' + r.dfO + '</td><td class="r">' + f3(r.ssO) + '</td><td class="r">' + f4(r.msO) + '</td><td class="r">' + (r.fO === null ? '—' : f2(r.fO)) + '</td><td class="r">' + pf(r.pO) + '</td></tr>' +
+    '<tr><td>Piezas / parts</td><td class="r">' + r.dfP + '</td><td class="r">' + f3(r.ssP) + '</td><td class="r">' + f4(r.msP) + '</td><td class="r">' + (r.fP === null ? '—' : f2(r.fP)) + '</td><td class="r">' + pf(r.pP) + '</td></tr>' +
+    '<tr><td>Operador × pieza / interaction</td><td class="r">' + r.dfOP + '</td><td class="r">' + f3(r.ssOP) + '</td><td class="r">' + f4(r.msOP) + '</td><td class="r">' + (r.fOP === null ? '—' : f3(r.fOP)) + '</td><td class="r">' + pf(r.pOP) + '</td></tr>' +
+    '<tr><td>Equipo (repetibilidad) / equipment</td><td class="r">' + r.dfE + '</td><td class="r">' + f3(r.ssE) + '</td><td class="r">' + f4(r.msE) + '</td><td class="r"></td><td class="r"></td></tr>' +
+    '<tr><td>Total</td><td class="r">' + r.dfT + '</td><td class="r">' + f3(r.ssT) + '</td><td class="r"></td><td class="r"></td><td class="r"></td></tr>';
+  const vrow = (name, w) => '<tr><td>' + name + '</td><td class="r">' + f4(w.vE) + '</td><td class="r">' + f4(w.vOp) + '</td><td class="r">' + f4(w.vInt) + '</td><td class="r"><b>' + f4(w.vGRR) + '</b></td><td class="r">' + f4(w.vPart) + '</td><td class="r">' + f4(w.vTot) + '</td><td class="r"><b>' + f2(w.cGRR) + ' %</b></td><td class="r"><b>' + f2(w.sGRR) + ' %</b></td><td class="r">' + (w.ndc === Infinity ? '∞' : w.ndc) + '</td></tr>';
+  $('vt').innerHTML = '<tr><th>Variante / variant</th><th class="r">σ² equipo / equip</th><th class="r">σ² oper / oper</th><th class="r">σ² inter / inter</th><th class="r">σ² GRR</th><th class="r">σ² piezas / parts</th><th class="r">σ² total</th><th class="r">%GRR contrib / contribution</th><th class="r">%GRR var. est / study var</th><th class="r">ndc</th></tr>' +
+    vrow('Con interacción / with interaction', r.keep) +
+    (r.pooled ? vrow('Interacción fusionada / pooled', r.pool) : '');
+  const bars = [['GRR', v.sGRR, '#7c5cd6'], ['Piezas / parts', v.sPart, '#1b6b34'], ['Repetibilidad / repeat.', v.sE, '#3aa0ff'], ['Reproducibilidad / reprod.', v.sOp + v.sInt, '#c98a00']];
+  const w = 600, x0 = 200, bw = 22, gap = 18;
+  $('ch').innerHTML = bars.map((b, i) => {
+    const y = 20 + i * (bw + gap), ww = Math.max(1, b[1] / 100 * w);
+    return '<text x="' + (x0 - 8) + '" y="' + (y + 15) + '" text-anchor="end">' + b[0] + '</text>' +
+      '<rect x="' + x0 + '" y="' + y + '" width="' + ww + '" height="' + bw + '" fill="' + b[2] + '"/>' +
+      '<text x="' + (x0 + ww + 6) + '" y="' + (y + 15) + '">' + f2(b[1]) + ' %</text>';
+  }).join('') +
+  '<line x1="' + x0 + '" y1="' + (20 + 4 * (bw + gap)) + '" x2="' + (x0 + w) + '" y2="' + (20 + 4 * (bw + gap)) + '" stroke="#c9d1db"/>' +
+  [0, 25, 50, 75, 100].map((t) => '<text x="' + (x0 + t / 100 * w) + '" y="' + (34 + 4 * (bw + gap)) + '" text-anchor="middle" fill="#5c6b80">' + t + '%</text>').join('') +
+  '<line x1="' + (x0 + 0.1 * w) + '" y1="10" x2="' + (x0 + 0.1 * w) + '" y2="' + (20 + 4 * (bw + gap)) + '" stroke="#c98a00" stroke-dasharray="4 3"/><text x="' + (x0 + 0.1 * w) + '" y="10" text-anchor="middle" fill="#c98a00">10%</text>' +
+  '<line x1="' + (x0 + 0.3 * w) + '" y1="10" x2="' + (x0 + 0.3 * w) + '" y2="' + (20 + 4 * (bw + gap)) + '" stroke="#8a1f11" stroke-dasharray="4 3"/><text x="' + (x0 + 0.3 * w) + '" y="10" text-anchor="middle" fill="#8a1f11">30%</text>';
+}
+calc();
+</script></body></html>

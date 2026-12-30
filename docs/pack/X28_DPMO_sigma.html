@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X28 · DPMO y nivel sigma</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td:first-child input{min-width:170px}td input{width:100%;font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px}td.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+@media print{header button{display:none}body{background:#fff}}
+td:first-child input{min-width:80px}.row{display:flex;gap:14px;flex-wrap:wrap}.row label{display:flex;flex-direction:column;font-size:11px;color:#5c6b80}.row input{font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px;width:130px}select{font:inherit}td input[type=date]{min-width:125px}
+.m td{text-align:center;padding:6px;border:1px solid #fff;font-weight:600}.m th{text-align:center}select{margin-left:8px}</style></head><body>
+<header><h1>X28 · DPMO ↔ nivel sigma (ES / EN)</h1><button onclick="calc()">Calcular / Calculate</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data (σ and difference are invented). Calculated in this page, nothing is sent anywhere. σ must come from your own earlier data; if it is a guess, the result is a guess.</div>
+<main>
+<div class="card"><h2>Entradas / Inputs</h2><div class="row">
+<label>Defectos encontrados / defects<input id="df" type="number" value="12" step="1" oninput="calc()"></label>
+<label>Unidades inspeccionadas / units<input id="u" type="number" value="500" step="1" oninput="calc()"></label>
+<label>Oportunidades de defecto por unidad / opportunities<input id="o" type="number" value="8" step="1" oninput="calc()"></label>
+<label>Desplazamiento a largo plazo (σ) / long-term shift<input id="sh" type="number" value="1.5" step="any" oninput="calc()"></label></div></div>
+<div class="card"><h2>Resultado / Result</h2><div class="kpis" id="kp"></div>
+<p class="src">Método: DPMO = defectos / (unidades × oportunidades) × 1.000.000. Nivel sigma = z + desplazamiento, con z tal que la cola superior de la normal estándar valga DPMO/10⁶. Es la convención con el desplazamiento de 1,5σ (Wikipedia "Six Sigma" y "Process capability index", leídas 2 oct 2026: un proceso de 6σ equivale a 3,4 DPMO porque la cola por encima de 4,5σ vale 3,4 por millón). El desplazamiento de 1,5σ es una convención, no una ley: ponlo a 0 para ver el nivel sigma «a corto plazo» sin ese ajuste. Cola normal por la gamma incompleta (propio, contrastado con scipy); la inversa por bisección. / DPMO and sigma level, with the conventional 1.5 sigma shift.</p></div>
+<div class="card"><h2>Tabla nivel sigma → DPMO (con el desplazamiento elegido) / Table</h2><div id="tb"></div></div>
+<div class="card"><h2>DPMO según nivel sigma / DPMO vs sigma level</h2><svg id="ch" width="860" height="300" font-size="11"></svg></div>
+<div class="note">Límites / Limits: la conversión supone proceso normal y que el desplazamiento elegido es el real; los defectos deben contarse de forma consistente (qué es una «oportunidad» es una decisión tuya y cambia el DPMO, no el proceso); con pocos defectos el DPMO tiene mucha incertidumbre y aquí no se calcula intervalo. / Normal assumption, consistent opportunity definition, no interval for the DPMO.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  const isn = (x) => typeof x === 'number' && isFinite(x);
+  function lgam(x) { const c = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.1208650973866179e-2, -0.5395239384953e-5]; let y = x, t = x + 5.5; t -= (x + 0.5) * Math.log(t); let s = 1.000000000190015; for (let j = 0; j < 6; j++) s += c[j] / ++y; return -t + Math.log(2.5066282746310005 * s / x); }
+  function gq(a, x) { // regularized upper incomplete gamma Q(a,x), kept accurate in the tail
+    if (x <= 0) return 1;
+    if (x < a + 1) { let ap = a, sum = 1 / a, del = sum; for (let n = 0; n < 1000; n++) { ap++; del *= x / ap; sum += del; if (Math.abs(del) < Math.abs(sum) * 1e-15) break; } return 1 - sum * Math.exp(-x + a * Math.log(x) - lgam(a)); }
+    let b = x + 1 - a, c = 1 / 1e-300, d = 1 / b, h = d; for (let i = 1; i < 1000; i++) { const an = -i * (i - a); b += 2; d = an * d + b; if (Math.abs(d) < 1e-300) d = 1e-300; c = b + an / c; if (Math.abs(c) < 1e-300) c = 1e-300; d = 1 / d; const del = d * c; h *= del; if (Math.abs(del - 1) < 1e-15) break; }
+    return Math.exp(-x + a * Math.log(x) - lgam(a)) * h;
+  }
+  function sf(z) { return z >= 0 ? 0.5 * gq(0.5, z * z / 2) : 1 - 0.5 * gq(0.5, z * z / 2); }
+  function zOf(p) { if (!(p > 0 && p < 1)) return null; let lo = -10, hi = 10; for (let i = 0; i < 200; i++) { const m = (lo + hi) / 2; if (sf(m) > p) lo = m; else hi = m; } return (lo + hi) / 2; }
+  function dpmoToSigma(dpmo, sh) { if (!isn(dpmo) || dpmo <= 0 || dpmo >= 1e6 || !isn(sh)) return null; return zOf(dpmo / 1e6) + sh; }
+  function sigmaToDpmo(s, sh) { if (!isn(s) || !isn(sh)) return null; return 1e6 * sf(s - sh); }
+  function dpmo(d, u, o) { if (![d, u, o].every(isn) || d < 0 || u < 1 || o < 1 || Math.floor(u) !== u || Math.floor(o) !== o || Math.floor(d) !== d || d > u * o) return null; return d / (u * o) * 1e6; }
+  return { sf, zOf, dpmo, dpmoToSigma, sigmaToDpmo };
+})();
+/*ENDCALC*/
+const $ = (i) => document.getElementById(i);
+const f1 = (x) => x.toLocaleString('es-ES', { maximumFractionDigits: 1 });
+function calc() {
+  const d = parseFloat($('df').value), u = parseFloat($('u').value), o = parseFloat($('o').value), sh = parseFloat($('sh').value), dp = CALC.dpmo(d, u, o);
+  const sg = dp === null || dp <= 0 ? null : CALC.dpmoToSigma(dp, sh);
+  $('kp').innerHTML = dp === null ? '<div class="kpi flag">Entradas no válidas</div>' : '<div class="kpi"><b>' + f1(dp) + '</b>DPMO</div><div class="kpi"><b>' + (100 - dp / 1e4).toFixed(3).replace('.', ',') + ' %</b>rendimiento por oportunidad</div>' + (sg === null ? '<div class="kpi">Sin defectos: nivel sigma no definido</div>' : '<div class="kpi"><b>' + sg.toFixed(2).replace('.', ',') + ' σ</b>nivel sigma (con desplazamiento ' + sh + ')</div>');
+  let t = '<table><thead><tr><th>Nivel σ</th><th>DPMO</th></tr></thead><tbody>'; [2, 3, 4, 5, 6].forEach((k) => { const v = CALC.sigmaToDpmo(k, isFinite(sh) ? sh : 1.5); t += '<tr><td>' + k + ' σ</td><td class="r">' + (v === null ? '' : v < 10 ? v.toFixed(2).replace('.', ',') : Math.round(v).toLocaleString('es-ES')) + '</td></tr>'; }); $('tb').innerHTML = t + '</tbody></table>';
+  let g = '<rect width="860" height="300" fill="#fff"/>';
+  if (isFinite(sh)) {
+    const W = 760, H = 220, X0 = 60, Y0 = 20, ly = (v) => Math.log10(Math.max(v, 0.1)), ymin = -1, ymax = 6, px = (x) => X0 + (x - 1) / 6 * W, py = (v) => Y0 + H - (ly(v) - ymin) / (ymax - ymin) * H, pts = [];
+    for (let j = 0; j <= 60; j++) { const x = 1 + 6 * j / 60; pts.push(px(x).toFixed(1) + ',' + py(CALC.sigmaToDpmo(x, sh)).toFixed(1)); }
+    g += '<line x1="' + X0 + '" y1="' + (Y0 + H) + '" x2="' + (X0 + W) + '" y2="' + (Y0 + H) + '" stroke="#999"/><line x1="' + X0 + '" y1="' + Y0 + '" x2="' + X0 + '" y2="' + (Y0 + H) + '" stroke="#999"/><polyline fill="none" stroke="#00857c" stroke-width="2" points="' + pts.join(' ') + '"/>';
+    if (sg !== null && sg >= 1 && sg <= 7) g += '<circle cx="' + px(sg).toFixed(1) + '" cy="' + py(dp).toFixed(1) + '" r="5" fill="#c98a00"/>';
+    [0.1, 1, 10, 100, 1000, 1e4, 1e5, 1e6].forEach((v) => { g += '<text x="8" y="' + (py(v) + 4).toFixed(1) + '">' + (v < 1 ? '0,1' : v.toLocaleString('es-ES')) + '</text>'; });
+    for (let k = 1; k <= 7; k++) g += '<text x="' + (px(k) - 6).toFixed(1) + '" y="' + (Y0 + H + 16) + '">' + k + 'σ</text>';
+    g += '<text x="' + X0 + '" y="' + (Y0 + H + 40) + '">DPMO en escala logarítmica (mínimo dibujado 0,1). Punto naranja = tu proceso.</text>';
+  }
+  $('ch').innerHTML = g;
+}
+calc();
+</script></body></html>

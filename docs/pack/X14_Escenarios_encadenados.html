@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X14 · Escenarios encadenados: demanda, calidad, cola e inventario</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td:first-child input{min-width:170px}td input{width:100%;font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px}td.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+@media print{header button{display:none}body{background:#fff}}
+td:first-child input{min-width:80px}.row{display:flex;gap:14px;flex-wrap:wrap}.row label{display:flex;flex-direction:column;font-size:11px;color:#5c6b80}.row input{font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px;width:130px}select{font:inherit}td input[type=date]{min-width:125px}
+.m td{text-align:center;padding:6px;border:1px solid #fff;font-weight:600}.m th{text-align:center}table.s td,table.s th{text-align:right}</style></head><body>
+<header><h1>X14 · Escenarios encadenados: demanda, calidad, cola e inventario (ES / EN)</h1><button onclick="loadEx()">Cargar ejemplo / Load example</button><button onclick="addRow()">Añadir escenario / Add scenario</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data: one invented line with invented rates and costs (no real plant, product or money). Edit the cells; everything is calculated in this page and nothing is sent anywhere. It chains simplified versions of X05, X07 and X09 to show how one change travels through the others; it is not a forecast.</div>
+<main>
+<div class="card"><h2>Línea base (ficticia) / Base line (fictitious)</h2><div class="row">
+<label>Unidades buenas por día / Good units per day<input id="d" type="number" value="960" min="0"></label>
+<label>Desv. típica diaria de arranques, % / Daily starts std dev, %<input id="sdp" type="number" value="20" min="0"></label>
+<label>Plazo de entrega componente, días / Component lead time, days<input id="L" type="number" value="4" min="0" step="any"></label>
+<label>Desv. típica del plazo, días / Lead-time std dev, days<input id="sl" type="number" value="1" min="0" step="any"></label>
+<label>Nivel de servicio, % / Service level, %<input id="sv" type="number" value="95" min="50" max="99.99" step="any"></label>
+<label>Horas por día en la estación / Hours per day at the station<input id="H" type="number" value="16" min="1"></label>
+<label>Tiempo medio de servicio, min / Mean service time, min<input id="svc" type="number" value="2.5" min="0" step="any"></label></div>
+<table id="ts"><thead><tr><th>Paso / Step</th><th>Rechazo, % / Scrap, %</th><th>Retrabajo, % / Rework, %</th><th>Coste por unidad desechada / per scrapped unit</th><th>Coste por unidad retrabajada / per reworked unit</th></tr></thead><tbody></tbody></table>
+<p class="src">Cadena (todas las fórmulas son versiones simplificadas de las otras páginas X y de sus fuentes de Wikipedia, leídas 2 oct 2026): (1) calidad (X07; First pass yield, Rolled throughput yield): FPY de cada paso = 1 - rechazo - retrabajo; el rendimiento sin retrabajo es el producto de (1 - rechazo); (2) arranques por día = unidades buenas / rendimiento: más rechazo obliga a arrancar más; (3) cola (X09; M/M/c queue, Erlang C): llegadas por hora = arranques / horas; (4) inventario (X05; Safety stock, Reorder point): stock de seguridad = z x raíz(L x desv.² + D² x desv.L²) y punto de pedido = L x D + SS, con D = arranques por día. El flujo es continuo (sin redondear unidades). El escenario cambia tres cosas: demanda (%), estaciones y factor de calidad (multiplica rechazo y retrabajo). / Simplified chain; continuous flow, no rounding of units.</p></div>
+<div class="card"><h2>Escenarios / Scenarios</h2>
+<table id="t"><thead><tr><th>Escenario / Scenario</th><th>Demanda, % de la base / Demand, % of base</th><th>Estaciones / Stations</th><th>Factor de calidad, % / Quality factor, %</th><th>Arranques/día / Starts/day</th><th>RTY</th><th>COPQ/día (ejemplo) / COPQ per day</th><th>&rho;</th><th>Espera cola, min / Queue wait</th><th>Stock seguridad / Safety stock</th><th>Punto de pedido / Reorder point</th></tr></thead><tbody></tbody></table></div>
+<div class="card"><h2>Resumen / Summary</h2><div class="kpis" id="k"></div></div>
+<div class="card"><h2>Espera en cola y COPQ por escenario / Queue wait and COPQ per scenario</h2><svg id="ch" width="860" height="260" font-size="11"></svg></div>
+<div class="note">Límites / Limits: la cola supone llegadas Poisson y servicio exponencial; la demanda de componente se aproxima por los arranques; sin estacionalidad, sin tamaño de lote y sin interacción entre escenarios; cada fila es un escenario independiente respecto a la línea base. / Each scenario is independent and compared with the base line.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  function zOf(p) {
+    if (!(p > 0 && p < 1)) return null;
+    const a = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.357751867269, -30.66479806614716, 2.506628277459239];
+    const b = [-54.47609879822406, 161.5858368580409, -155.6989798598866, 66.80131188771972, -13.28068155288572];
+    const c = [-0.007784894002430293, -0.3223964580411365, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783];
+    const d = [0.007784695709041462, 0.3224671290700398, 2.445134137142996, 3.754408661907416];
+    const pl = 0.02425; let q, r;
+    if (p < pl) { q = Math.sqrt(-2 * Math.log(p)); return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1); }
+    if (p > 1 - pl) { q = Math.sqrt(-2 * Math.log(1 - p)); return -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1); }
+    q = p - 0.5; r = q * q;
+    return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1);
+  }
+  function erlangC(c, a) { if (!(c >= 1) || Math.floor(c) !== c || !(a >= 0) || !(a < c)) return null; let B = 1; for (let k = 1; k <= c; k++) B = a * B / (k + a * B); return B / (1 - (a / c) * (1 - B)); }
+  const nn = (v) => typeof v === 'number' && isFinite(v) && v >= 0;
+  function quality(steps, qf) {
+    let fty = 1, rty = 1; const rows = [];
+    for (const s of steps) { const rej = Math.min(1, Math.max(0, s.rej / 100 * qf)), rew = Math.min(1 - rej, Math.max(0, s.rew / 100 * qf)); fty *= 1 - rej; rty *= 1 - rej - rew; rows.push({ rej: rej, rew: rew }); }
+    return { fty: fty, rty: rty, rows: rows };
+  }
+  function scenario(b, sc) {
+    const o = { ok: false };
+    if (![b.d, b.sdp, b.L, b.sl, b.H, b.svc, sc.dm, sc.c, sc.qf].every(nn) || !(b.sv >= 50 && b.sv <= 99.99) || !(b.H > 0) || !(b.svc > 0) || sc.c < 1 || Math.floor(sc.c) !== sc.c || !b.steps || !b.steps.length) return o;
+    const q = quality(b.steps, sc.qf / 100); if (!(q.fty > 0)) return o;
+    const good = b.d * sc.dm / 100, starts = good / q.fty;
+    // flow: units entering each step, scrap and rework counted per step
+    let inn = starts, scrap = 0, rew = 0, copq = 0;
+    b.steps.forEach((s, i) => { const r = q.rows[i], sc1 = inn * r.rej, rw = inn * r.rew; scrap += sc1; rew += rw; copq += sc1 * s.cs + rw * s.cr; inn -= sc1; });
+    const lamH = starts / b.H, a = lamH * b.svc / 60, rho = a / sc.c;
+    let wq = null, pw = null; if (a === 0) { wq = 0; pw = 0; } else if (rho < 1) { pw = erlangC(sc.c, a); wq = pw / (sc.c / b.svc - lamH / 60); }
+    const z = zOf(b.sv / 100), sd = starts * b.sdp / 100, ss = z * Math.sqrt(b.L * sd * sd + starts * starts * b.sl * b.sl), rop = b.L * starts + ss;
+    return { ok: true, good: good, starts: starts, fty: q.fty, rty: q.rty, scrap: scrap, rework: rew, copq: copq, lamH: lamH, rho: rho, pw: pw, wq: wq, ss: ss, rop: rop, z: z };
+  }
+  return { zOf: zOf, erlangC: erlangC, quality: quality, scenario: scenario };
+})();
+/*ENDCALC*/
+const STEPS = [['Preparación', 1, 2, 8, 3], ['Montaje', 2, 4, 20, 6], ['Prueba final', 1.5, 3, 35, 8]];
+const EX = [['Base', 100, 3, 100], ['Demanda +20 %', 120, 3, 100], ['Demanda +20 % y una estación más', 120, 4, 100], ['Calidad peor (x2 defectos)', 100, 3, 200], ['Calidad mejor (x0,5 defectos)', 100, 3, 50]];
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+function mkRow(tb, v, nIn, extra) { const tr = document.createElement('tr'); v.forEach((x, i) => { const td = document.createElement('td'), e = document.createElement('input'); if (i > 0) e.type = 'number'; e.step = 'any'; e.value = x; e.oninput = calc; td.appendChild(e); tr.appendChild(td); }); for (let i = 0; i < extra; i++) { const td = document.createElement('td'); td.className = 'r'; tr.appendChild(td); } tb.appendChild(tr); }
+function addRow(v) { mkRow(document.querySelector('#t tbody'), v || ['Nuevo', 100, 3, 100], 4, 7); calc(); }
+function loadEx() { document.querySelector('#ts tbody').innerHTML = ''; STEPS.forEach((s) => mkRow(document.querySelector('#ts tbody'), s, 5, 0)); document.querySelector('#t tbody').innerHTML = ''; EX.forEach(addRow); }
+const f1 = (v) => v === null || v === undefined ? 'n/d' : v.toFixed(1), f2 = (v) => v === null || v === undefined ? 'n/d' : v.toFixed(2);
+function base() { const g = (i) => +document.getElementById(i).value; return { d: g('d'), sdp: g('sdp'), L: g('L'), sl: g('sl'), sv: g('sv'), H: g('H'), svc: g('svc'), steps: Array.from(document.querySelectorAll('#ts tbody tr')).map((tr) => { const c = tr.children, n = (i) => +c[i].firstChild.value; return { name: c[0].firstChild.value, rej: n(1), rew: n(2), cs: n(3), cr: n(4) }; }) }; }
+function calc() {
+  const b = base(), trs = Array.from(document.querySelectorAll('#t tbody tr')), rs = trs.map((tr) => { const c = tr.children; return { name: c[0].firstChild.value, dm: +c[1].firstChild.value, c: +c[2].firstChild.value, qf: +c[3].firstChild.value }; });
+  const R = rs.map((s) => CALC.scenario(b, s));
+  R.forEach((r, i) => { const t = trs[i].children; if (!r.ok) { for (let k = 4; k < 11; k++) t[k].textContent = k === 4 ? 'inválido' : ''; return; } t[4].textContent = f1(r.starts); t[5].textContent = (r.rty * 100).toFixed(1) + '%'; t[6].textContent = r.copq.toFixed(0); t[7].textContent = (r.rho * 100).toFixed(0) + '%'; t[8].textContent = r.wq === null ? 'inestable' : f2(r.wq); t[8].className = 'r' + (r.wq === null ? ' flag' : ''); t[9].textContent = f1(r.ss); t[10].textContent = f1(r.rop); });
+  const ok = R.map((r, i) => ({ r: r, s: rs[i] })).filter((x) => x.r.ok), unst = ok.filter((x) => x.r.wq === null).length;
+  document.getElementById('k').innerHTML = [['Escenarios', rs.length], ['Inválidos', R.length - ok.length], ['Inestables (cola)', unst], ['COPQ/día máximo', ok.length ? Math.max(...ok.map((x) => x.r.copq)).toFixed(0) : 'n/d'], ['Peor espera, min', ok.some((x) => x.r.wq !== null) ? f2(Math.max(...ok.filter((x) => x.r.wq !== null).map((x) => x.r.wq))) : 'n/d']].map((a) => '<div class="kpi">' + a[0] + '<b>' + a[1] + '</b></div>').join('');
+  const svg = document.getElementById('ch'), mw = Math.max(0.01, ...ok.filter((x) => x.r.wq !== null).map((x) => x.r.wq)), mc = Math.max(1, ...ok.map((x) => x.r.copq)); let s = '<text x="4" y="12" fill="#5c6b80">verde = espera en cola (min) · oscuro = COPQ por día (escala propia) · rojo = cola inestable</text>';
+  ok.forEach((x, i) => { const bx = 30 + i * 160, r = x.r, h2 = 150 * r.copq / mc; if (r.wq === null) s += '<rect x="' + bx + '" y="40" width="50" height="150" fill="#c0392b" opacity="0.3"/><text x="' + (bx + 25) + '" y="120" text-anchor="middle" fill="#8a1f11">inest.</text>'; else { const h = 150 * r.wq / mw; s += '<rect x="' + bx + '" y="' + (190 - h) + '" width="50" height="' + h + '" fill="#00857c"/><text x="' + (bx + 25) + '" y="' + (186 - h) + '" text-anchor="middle">' + r.wq.toFixed(2) + '</text>'; } s += '<rect x="' + (bx + 55) + '" y="' + (190 - h2) + '" width="50" height="' + h2 + '" fill="#14213d"/><text x="' + (bx + 80) + '" y="' + (186 - h2) + '" text-anchor="middle">' + r.copq.toFixed(0) + '</text><text x="' + (bx + 52) + '" y="208" text-anchor="middle" font-size="10">' + esc(String(x.s.name).slice(0, 20)) + '</text>'; });
+  svg.innerHTML = s;
+}
+['d', 'sdp', 'L', 'sl', 'sv', 'H', 'svc'].forEach((i) => document.getElementById(i).oninput = calc);
+loadEx();
+</script></body></html>

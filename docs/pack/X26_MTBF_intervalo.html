@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X26 · Intervalo de confianza del MTBF</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td:first-child input{min-width:170px}td input{width:100%;font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px}td.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+@media print{header button{display:none}body{background:#fff}}
+td:first-child input{min-width:80px}.row{display:flex;gap:14px;flex-wrap:wrap}.row label{display:flex;flex-direction:column;font-size:11px;color:#5c6b80}.row input{font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px;width:130px}select{font:inherit}td input[type=date]{min-width:125px}
+.m td{text-align:center;padding:6px;border:1px solid #fff;font-weight:600}.m th{text-align:center}select{margin-left:8px}</style></head><body>
+<header><h1>X26 · MTBF: intervalo de confianza con chi-cuadrado (ES / EN)</h1><button onclick="calc()">Calcular / Calculate</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data (σ and difference are invented). Calculated in this page, nothing is sent anywhere. σ must come from your own earlier data; if it is a guess, the result is a guess.</div>
+<main>
+<div class="card"><h2>Entradas / Inputs</h2><div class="row">
+<label>Horas totales de ensayo u operación T / total hours<input id="T" type="number" value="10000" step="any" oninput="calc()"></label>
+<label>Fallos observados r / failures<input id="r" type="number" value="3" step="1" oninput="calc()"></label>
+<label>Confianza bilateral / two-sided confidence<select id="c" onchange="calc()"><option value="0.2">80 %</option><option value="0.1" selected>90 %</option><option value="0.05">95 %</option></select></label></div></div>
+<div class="card"><h2>Resultado / Result</h2><div class="kpis" id="kp"></div>
+<p class="src">Método: tasa de fallos constante (modelo exponencial / HPP) y ensayo terminado por tiempo (NIST e-Handbook 8.4.5.1, leído 2 oct 2026): MTBF estimado = T/r; inferior = 2T / χ²(1-α/2; 2(r+1)); superior = 2T / χ²(α/2; 2r), donde χ²(p; ν) es el cuantil de probabilidad acumulada p de la chi-cuadrado con ν grados de libertad. Con r = 0 solo hay cota inferior: T / (-ln α), una cota unilateral de confianza 1-α; aquí α es 1 menos el nivel elegido (por ejemplo 90 % da una cota unilateral del 90 %), que es mi lectura de la página fuente. Cuantil calculado con la gamma incompleta regularizada y bisección (propio, contrastado con Python/scipy). / Exponential model, time-terminated test.</p></div>
+<div class="card"><h2>Factores del intervalo según fallos / Interval factors vs failures</h2><svg id="ch" width="860" height="300" font-size="11"></svg></div>
+<div class="note">Límites / Limits: supone tasa de fallos constante (la forma Weibull de X23 puede decir que no es así); unidades idénticas e independientes; ensayo terminado por tiempo (si se para en el r-ésimo fallo cambian los grados de libertad); no usar con pocos fallos como si fuera una garantía: con r pequeño el intervalo es muy ancho, y eso es lo correcto. / Constant failure rate, time-terminated test.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  const isn = (x) => typeof x === 'number' && isFinite(x);
+  function lgam(x) { const c = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.1208650973866179e-2, -0.5395239384953e-5]; let y = x, t = x + 5.5; t -= (x + 0.5) * Math.log(t); let s = 1.000000000190015; for (let j = 0; j < 6; j++) s += c[j] / ++y; return -t + Math.log(2.5066282746310005 * s / x); }
+  function gp(a, x) { // regularized lower incomplete gamma P(a,x)
+    if (x <= 0) return 0;
+    if (x < a + 1) { let ap = a, sum = 1 / a, del = sum; for (let n = 0; n < 1000; n++) { ap++; del *= x / ap; sum += del; if (Math.abs(del) < Math.abs(sum) * 1e-15) break; } return sum * Math.exp(-x + a * Math.log(x) - lgam(a)); }
+    let b = x + 1 - a, c = 1 / 1e-300, d = 1 / b, h = d; for (let i = 1; i < 1000; i++) { const an = -i * (i - a); b += 2; d = an * d + b; if (Math.abs(d) < 1e-300) d = 1e-300; c = b + an / c; if (Math.abs(c) < 1e-300) c = 1e-300; d = 1 / d; const del = d * c; h *= del; if (Math.abs(del - 1) < 1e-15) break; }
+    return 1 - Math.exp(-x + a * Math.log(x) - lgam(a)) * h;
+  }
+  function chi2cdf(x, k) { return gp(k / 2, x / 2); }
+  function chi2q(p, k) { if (!(p > 0 && p < 1) || !isn(k) || k < 1) return null; let lo = 0, hi = Math.max(10, 4 * k); while (chi2cdf(hi, k) < p) hi *= 2; for (let i = 0; i < 200; i++) { const m = (lo + hi) / 2; if (chi2cdf(m, k) < p) lo = m; else hi = m; } return (lo + hi) / 2; }
+  function mtbf(T, r, al) {
+    const o = { valid: false, est: null, lo: null, up: null };
+    if (!isn(T) || T <= 0 || !isn(r) || r < 0 || Math.floor(r) !== r || r > 1000 || !(al > 0 && al < 1)) return o;
+    o.valid = true; o.lo = 2 * T / chi2q(1 - al / 2, 2 * (r + 1));
+    if (r > 0) { o.est = T / r; o.up = 2 * T / chi2q(al / 2, 2 * r); } else { o.lo = T / -Math.log(al); }
+    return o;
+  }
+  return { chi2q, chi2cdf, mtbf };
+})();
+/*ENDCALC*/
+const $ = (i) => document.getElementById(i);
+const f0 = (x) => x.toLocaleString('es-ES', { maximumFractionDigits: 0 });
+function calc() {
+  const T = parseFloat($('T').value), r = parseFloat($('r').value), al = parseFloat($('c').value), m = CALC.mtbf(T, r, al);
+  $('kp').innerHTML = !m.valid ? '<div class="kpi flag">Entradas no válidas</div>' : (m.est === null ? '' : '<div class="kpi"><b>' + f0(m.est) + ' h</b>MTBF estimado T/r</div>') + '<div class="kpi"><b>' + f0(m.lo) + ' h</b>' + (r === 0 ? 'cota inferior (sin fallos)' : 'límite inferior') + '</div>' + (m.up === null ? '' : '<div class="kpi"><b>' + f0(m.up) + ' h</b>límite superior</div><div class="kpi"><b>×' + (m.lo / m.est).toFixed(2) + ' a ×' + (m.up / m.est).toFixed(2) + '</b>respecto al estimado</div>');
+  let o = '<rect width="860" height="300" fill="#fff"/>';
+  if (m.valid) {
+    const W = 760, H = 220, X0 = 60, Y0 = 20, R = 20, ly = (v) => Math.log10(v), ymin = ly(0.1), ymax = ly(10);
+    const px = (x) => X0 + (x - 1) / (R - 1) * W, py = (v) => Y0 + H - (ly(Math.min(10, Math.max(0.1, v))) - ymin) / (ymax - ymin) * H;
+    o += '<line x1="' + X0 + '" y1="' + (Y0 + H) + '" x2="' + (X0 + W) + '" y2="' + (Y0 + H) + '" stroke="#999"/><line x1="' + X0 + '" y1="' + Y0 + '" x2="' + X0 + '" y2="' + (Y0 + H) + '" stroke="#999"/><line x1="' + X0 + '" y1="' + py(1).toFixed(1) + '" x2="' + (X0 + W) + '" y2="' + py(1).toFixed(1) + '" stroke="#bbb" stroke-dasharray="4"/>';
+    let lo = [], up = []; for (let k = 1; k <= R; k++) { const q = CALC.mtbf(k, k, al); lo.push(px(k).toFixed(1) + ',' + py(q.lo / q.est).toFixed(1)); up.push(px(k).toFixed(1) + ',' + py(q.up / q.est).toFixed(1)); }
+    o += '<polyline fill="none" stroke="#00857c" stroke-width="2" points="' + lo.join(' ') + '"/><polyline fill="none" stroke="#8a1f11" stroke-width="2" points="' + up.join(' ') + '"/>';
+    if (r >= 1 && r <= R) o += '<circle cx="' + px(r).toFixed(1) + '" cy="' + py(m.lo / m.est).toFixed(1) + '" r="4" fill="#14213d"/><circle cx="' + px(r).toFixed(1) + '" cy="' + py(m.up / m.est).toFixed(1) + '" r="4" fill="#14213d"/>';
+    [0.1, 1, 10].forEach((v) => { o += '<text x="26" y="' + (py(v) + 4).toFixed(1) + '">×' + v + '</text>'; });
+    o += '<text x="' + X0 + '" y="' + (Y0 + H + 18) + '">r = 1</text><text x="' + (X0 + W - 30) + '" y="' + (Y0 + H + 18) + '">r = ' + R + '</text><text x="' + X0 + '" y="' + (Y0 + H + 40) + '">Verde: factor inferior, rojo: factor superior (multiplican T/r), escala logarítmica. Puntos = tu r. Los factores no dependen de T.</text>';
+  }
+  $('ch').innerHTML = o;
+}
+calc();
+</script></body></html>

@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X61 · Friedman</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+svg{max-width:100%;height:auto;display:block}
+@media print{header button{display:none}body{background:#fff}}
+textarea{width:100%;font:12px ui-monospace,monospace;border:1px solid #c9d1db;border-radius:3px;padding:5px}</style></head><body>
+<header><h1>X61 · Friedman: ¿difieren las distribuciones de 3 o más mediciones correlacionadas? (ES / EN)</h1><button onclick="calc()">Calcular / Calculate</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos didácticos publicados</b> — no datos de cliente: las valoraciones de tres violines por 10 concertistas del ejemplo del capítulo 15a de VassarStats (R. Lowry). Fuente: VassarStats, vassarstats.net/textbook/ch15a.html. Calculado en esta página, no se envía nada. / <b>Published didactic example data</b> — not customer data: the ratings of three violins by 10 concert players from the VassarStats chapter 15a example (R. Lowry). Source: VassarStats, vassarstats.net/textbook/ch15a.html. Calculated in this page, nothing is sent anywhere.</div>
+<main>
+<div class="card"><h2>Entradas / Inputs</h2>
+<label class="src" style="display:block">Primera línea: nombres de los tratamientos (3 a 6), separados por espacios. Después, una línea por sujeto o bloque con un valor por tratamiento, en el mismo orden. Punto decimal. Los empates se tratan con rangos medios. / First line: treatment names (3 to 6), space-separated. Then one line per subject or block with one value per treatment, in the same order. Decimal point. Ties get midranks.</label>
+<textarea id="tb" rows="11" oninput="calc()">A B C
+9.0 7.0 6.0
+9.5 6.5 8.0
+5.0 7.0 4.0
+7.5 7.5 6.0
+9.5 5.0 7.0
+7.5 8.0 6.5
+8.0 6.0 6.0
+7.0 6.5 4.0
+8.5 7.0 6.5
+6.0 7.0 3.0</textarea>
+<p class="src">Ejemplo: 10 concertistas con los ojos vendados puntúan (1-10) tres violines A, B y C; cada sujeto es su propio bloque. / Example: 10 blindfolded concert players rate (1-10) three violins A, B and C; each subject is their own block.</p></div>
+<div class="card"><h2>Resultado / Result</h2><div class="kpis" id="kp"></div>
+<table id="at" style="margin-top:8px"></table>
+<p class="src">Método (VassarStats, capítulo 15a «The Friedman Test», leído 4 nov 2026): dentro de cada sujeto se ordenan las k mediciones (rango 1 = menor, k = mayor, rangos medios en empates) y χ² = SS_bg(R) / (k(k+1)/12) = 12/(n·k(k+1)) · Σ T_g² − 3n(k+1), comparado con la chi-cuadrado de k−1 gl. Su ejemplo (sumas de rangos 26,5, 21 y 12,5; χ² = 9,95; significativo más allá del 0,01) está en las pruebas. La corrección por empates y la W de Kendall son añadidos míos comprobados con scipy (χ² corregido = 10,474, idéntico a scipy.stats.friedmanchisquare). / Within each subject the k measures are ranked (1 = smallest, k = largest, midranks for ties) and χ² = SS_bg(R)/(k(k+1)/12) vs chi-square with k−1 df. The source example is in the tests; the tie correction and Kendall's W are my additions, checked against scipy.</p></div>
+<div class="card"><h2>Rangos por tratamiento / Ranks by treatment</h2><svg id="ch" viewBox="0 0 860 300" font-size="11"></svg>
+<p class="src">Cada punto es el rango de un sujeto en ese tratamiento; la línea horizontal es el rango medio del tratamiento y la discontinua el esperado bajo H0, (k+1)/2. / Each dot is one subject's rank in that treatment; the solid line is the treatment mean rank, the dashed one the null expectation (k+1)/2.</p></div>
+<div class="note">Límites / Limits: la aproximación chi-cuadrado mejora con más sujetos y tratamientos (con pocos sujetos convienen tablas o métodos exactos); con empates conviene el χ² corregido; la prueba contrasta distribuciones idénticas entre tratamientos correlacionados — leer «medianas distintas» exige formas comparables; no dice qué tratamientos difieren entre sí (hacen falta comparaciones post-hoc, no incluidas); cada sujeto o bloque debe aportar exactamente un valor por tratamiento. / The chi-square approximation improves with more subjects and treatments; with ties prefer the corrected χ²; the test is for identical distributions across correlated treatments — reading "different medians" needs comparable shapes; no post-hoc comparisons included; each subject or block must provide exactly one value per treatment.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  const isn = (x) => typeof x === 'number' && isFinite(x);
+  function lgam(x) { const c = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.1208650973866179e-2, -0.5395239384953e-5]; let y = x, t = x + 5.5; t -= (x + 0.5) * Math.log(t); let s = 1.000000000190015; for (let j = 0; j < 6; j++) s += c[j] / ++y; return -t + Math.log(2.5066282746310005 * s / x); }
+  // upper regularized incomplete gamma Q(a, x), NR gser/gcf
+  function gammq(a, x) {
+    if (x < 0 || a <= 0) return NaN;
+    if (x === 0) return 1;
+    if (x < a + 1) {
+      let ap = a, sum = 1 / a, del = sum;
+      for (let n = 1; n <= 2000; n++) { ap++; del *= x / ap; sum += del; if (Math.abs(del) < Math.abs(sum) * 1e-15) break; }
+      return 1 - sum * Math.exp(-x + a * Math.log(x) - lgam(a));
+    }
+    let b = x + 1 - a, c = 1e300, d = 1 / b, h = d;
+    for (let i = 1; i <= 2000; i++) {
+      const an = -i * (i - a);
+      b += 2;
+      d = an * d + b; if (Math.abs(d) < 1e-300) d = 1e-300;
+      c = b + an / c; if (Math.abs(c) < 1e-300) c = 1e-300;
+      d = 1 / d; const del = d * c; h *= del;
+      if (Math.abs(del - 1) < 1e-15) break;
+    }
+    return Math.exp(-x + a * Math.log(x) - lgam(a)) * h;
+  }
+  const chi2sf = (x, df) => gammq(df / 2, x / 2);
+  // data: n rows (subjects) x k columns (treatments); ranks within each row, 1 = smallest
+  function friedman(names, data) {
+    const k = names.length, n = data.length;
+    if (!(k >= 3 && k <= 6) || n < 2) return { ok: false };
+    const sums = new Array(k).fill(0);
+    const ranksByCol = names.map(() => []);
+    let tieT3 = 0;
+    for (const row of data) {
+      if (!Array.isArray(row) || row.length !== k || row.some((v) => !isn(v))) return { ok: false };
+      const order = row.map((v, i) => i).sort((a, b) => row[a] - row[b]);
+      const rk = new Array(k);
+      let i = 0;
+      while (i < k) {
+        let j = i;
+        while (j + 1 < k && row[order[j + 1]] === row[order[i]]) j++;
+        const r = (i + 1 + j + 1) / 2;
+        for (let m = i; m <= j; m++) rk[order[m]] = r;
+        const t = j - i + 1;
+        if (t > 1) tieT3 += t * t * t - t;
+        i = j + 1;
+      }
+      for (let c = 0; c < k; c++) { sums[c] += rk[c]; ranksByCol[c].push(rk[c]); }
+    }
+    const chi2 = (12 / (n * k * (k + 1))) * sums.reduce((a, t) => a + t * t, 0) - 3 * n * (k + 1);
+    const tieC = 1 - tieT3 / (n * (k * k * k - k));
+    const chi2c = tieC > 0 ? chi2 / tieC : NaN;
+    const df = k - 1;
+    return {
+      ok: true, k, n, df,
+      groups: names.map((name, c) => ({ name, sum: sums[c], meanRank: sums[c] / n, ranks: ranksByCol[c] })),
+      chi2, tieC, chi2c, p: chi2sf(chi2, df), pc: isn(chi2c) ? chi2sf(chi2c, df) : NaN,
+      kendallW: chi2 / (n * (k - 1)), small: n < 10
+    };
+  }
+  // first line: treatment names; then one line per subject with k values
+  function parse(t) {
+    const lines = String(t).split(/\n/).map((l) => l.trim()).filter((l) => l.length);
+    if (lines.length < 2) return { ok: false };
+    const head = lines[0].split(/[\s,;]+/).filter((x) => x.length);
+    const names = head.map((s2) => s2.trim());
+    if (names.some((nm) => !nm || !isNaN(Number(nm)))) return { ok: false };
+    if (new Set(names).size !== names.length) return { ok: false };
+    const k = names.length;
+    const data = [];
+    for (let i = 1; i < lines.length; i++) {
+      const vals = lines[i].split(/[\s,;|]+/).filter((x) => x.length).map(Number);
+      if (vals.length !== k || vals.some((v) => !isn(v))) return { ok: false };
+      data.push(vals);
+    }
+    return { ok: true, names, data };
+  }
+  return { chi2sf, gammq, friedman, parse };
+})();
+/*ENDCALC*/
+const $ = (id) => document.getElementById(id);
+const isn2 = (x) => typeof x === 'number' && isFinite(x);
+const f2 = (x) => isn2(x) ? x.toLocaleString('es-ES', { maximumFractionDigits: 2, minimumFractionDigits: 2 }) : '—';
+const f3 = (x) => isn2(x) ? x.toLocaleString('es-ES', { maximumFractionDigits: 3, minimumFractionDigits: 3 }) : '—';
+const fp = (p) => !isn2(p) ? '—' : p < 0.0001 ? '< 0,0001' : p.toLocaleString('es-ES', { maximumFractionDigits: 4 });
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+function calc() {
+  const pr = CALC.parse($('tb').value);
+  const d = pr.ok ? CALC.friedman(pr.names, pr.data) : { ok: false };
+  if (!d.ok) { $('kp').innerHTML = '<div class="kpi flag">Entradas no válidas: nombres en la primera línea y 3 a 6 valores por sujeto en todas las líneas / invalid input</div>'; $('at').innerHTML = ''; $('ch').innerHTML = ''; return; }
+  let kh = '<div class="kpi"><b>' + f2(d.chi2) + '</b>χ² (' + d.df + ' gl), p = ' + fp(d.p) + '</div><div class="kpi"><b>' + f2(d.chi2c) + '</b>χ² corregido por empates / tie-corrected, p = ' + fp(d.pc) + '</div><div class="kpi"><b>' + f3(d.kendallW) + '</b>W de Kendall (concordancia / concordance)</div>';
+  if (d.small) kh += '<div class="kpi flag">Pocos sujetos (n &lt; 10): la chi-cuadrado es solo aproximada / few subjects, chi-square is only approximate</div>';
+  $('kp').innerHTML = kh;
+  let h = '<tr><th>Tratamiento</th><th class="r">Suma de rangos</th><th class="r">Rango medio</th></tr>';
+  for (const g of d.groups) h += '<tr><td>' + esc(g.name) + '</td><td class="r">' + f2(g.sum) + '</td><td class="r">' + f3(g.meanRank) + '</td></tr>';
+  $('at').innerHTML = h;
+  draw(d);
+}
+function draw(d) {
+  const W = 860, H = 300, ml = 50, mr = 20, mt = 16, mb = 34;
+  const k = d.k;
+  const Y = (r) => H - mb - (r - 0.5) / k * (H - mt - mb);
+  const X = (i) => ml + (i + 0.5) / k * (W - ml - mr);
+  let s = '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="#fff"/>';
+  for (let g = 1; g <= k; g++) { s += '<line x1="' + ml + '" y1="' + Y(g) + '" x2="' + (W - mr) + '" y2="' + Y(g) + '" stroke="#eef1f5"/>'; s += '<text x="' + (ml - 6) + '" y="' + (Y(g) + 3) + '" text-anchor="end" fill="#5c6b80">' + g + '</text>'; }
+  s += '<line x1="' + ml + '" y1="' + Y((k + 1) / 2) + '" x2="' + (W - mr) + '" y2="' + Y((k + 1) / 2) + '" stroke="#b9c4d1" stroke-dasharray="4 3"/>';
+  const cols = ['#00857c', '#8a1f11', '#c98a00', '#2b50aa', '#6b3fa0', '#1b6b34'];
+  d.groups.forEach((g, i) => {
+    const cx = X(i), bw = (W - ml - mr) / k * 0.6;
+    s += '<line x1="' + (cx - bw / 2) + '" y1="' + Y(g.meanRank) + '" x2="' + (cx + bw / 2) + '" y2="' + Y(g.meanRank) + '" stroke="' + cols[i % 6] + '" stroke-width="2"/>';
+    g.ranks.forEach((r, j) => {
+      const off = (j - (g.ranks.length - 1) / 2) * Math.min(10, bw / g.ranks.length);
+      s += '<circle cx="' + (cx + off) + '" cy="' + Y(r) + '" r="4" fill="' + cols[i % 6] + '" fill-opacity="0.75"/>';
+    });
+    s += '<text x="' + cx + '" y="' + (H - 10) + '" text-anchor="middle">' + esc(g.name) + '</text>';
+  });
+  s += '<text x="' + ml + '" y="' + (mt - 4) + '" fill="#5c6b80">rango / rank</text>';
+  $('ch').innerHTML = s;
+}
+calc();
+</script>
+</body></html>

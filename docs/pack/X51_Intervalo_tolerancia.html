@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X51 · Intervalo de tolerancia normal</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td:first-child input{min-width:170px}td input{width:100%;font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px}td.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+@media print{header button{display:none}body{background:#fff}}
+td:first-child input{min-width:80px}.row{display:flex;gap:14px;flex-wrap:wrap}.row label{display:flex;flex-direction:column;font-size:11px;color:#5c6b80}.row input{font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px;width:130px}select{font:inherit}td input[type=date]{min-width:125px}
+.m td{text-align:center;padding:6px;border:1px solid #fff;font-weight:600}.m th{text-align:center}select{margin-left:8px}</style></head><body>
+<header><h1>X51 · Intervalo de tolerancia normal: qué rango cubre la mayoría (ES / EN)</h1><button onclick="calc()">Calcular / Calculate</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data (N = 43, p = 0,90 and confidence 0,99 are the numbers of the NIST worked example; mean and s are made up). Calculated in this page, nothing is sent anywhere.</div>
+<main>
+<div class="card"><h2>Entradas / Inputs</h2>
+<div class="row"><label>N (tamaño de muestra)<input id="N" value="43" oninput="calc()"></label><label>Media de la muestra<input id="mu" value="10" oninput="calc()"></label><label>Desviación típica s<input id="sd" value="0.5" oninput="calc()"></label><label>Proporción a cubrir p<input id="p" value="0.90" oninput="calc()"></label><label>Confianza (0-1)<input id="al" value="0.99" oninput="calc()"></label></div>
+<p class="src">Punto decimal. Supone datos normales e independientes; la media y s salen de la misma muestra (ν = N - 1). / Normal, independent data.</p></div>
+<div class="card"><h2>Resultado / Result</h2><div class="kpis" id="kp"></div>
+<p class="src">Método (NIST/SEMATECH e-Handbook 7.2.6.3, leída 3 oct 2026): dos lados con la aproximación de Howe (1969), k2 = z((1+p)/2) · raíz(ν (1 + 1/N) / χ²(1-α, ν)); un lado con la de Natrella (1963), k1 = (zp + raíz(zp² - a b)) / a, a = 1 - zα²/(2(N-1)), b = zp² - zα²/N. Su ejemplo (N = 43, p = 0,90, α = 0,99: k2 = 2,217 y k1 = 1,8752) y su aviso para N = 6 (Natrella 5,2808 frente a 4,4111 con t no central) están en las pruebas. Para N pequeño (NIST dice N &le; 10) la fórmula de un lado se aleja del valor exacto; esta página no calcula la t no central. La media y s del ejemplo son inventadas.</p></div>
+<div class="card"><h2>Rangos / Ranges</h2><svg id="ch" width="860" height="130" font-size="11"></svg></div>
+<div class="note">Límites / Limits: no es un intervalo de confianza de la media ni los límites de especificación del cliente; si los datos no son normales no vale; k es una aproximación (Howe y Natrella), no el valor exacto. / A tolerance interval, not a confidence interval of the mean.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  const isn = (x) => typeof x === 'number' && isFinite(x);
+  function lgam(x) { const c = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.1208650973866179e-2, -0.5395239384953e-5]; let y = x, t = x + 5.5; t -= (x + 0.5) * Math.log(t); let s = 1.000000000190015; for (let j = 0; j < 6; j++) s += c[j] / ++y; return -t + Math.log(2.5066282746310005 * s / x); }
+  function gp(a, x) { // regularized lower incomplete gamma P(a,x)
+    if (x <= 0) return 0;
+    if (x < a + 1) { let ap = a, sum = 1 / a, del = sum; for (let n = 0; n < 1000; n++) { ap++; del *= x / ap; sum += del; if (Math.abs(del) < Math.abs(sum) * 1e-15) break; } return sum * Math.exp(-x + a * Math.log(x) - lgam(a)); }
+    let b = x + 1 - a, c = 1 / 1e-300, d = 1 / b, h = d; for (let i = 1; i < 1000; i++) { const an = -i * (i - a); b += 2; d = an * d + b; if (Math.abs(d) < 1e-300) d = 1e-300; c = b + an / c; if (Math.abs(c) < 1e-300) c = 1e-300; d = 1 / d; const del = d * c; h *= del; if (Math.abs(del - 1) < 1e-15) break; }
+    return 1 - Math.exp(-x + a * Math.log(x) - lgam(a)) * h;
+  }
+  function chi2cdf(x, k) { return gp(k / 2, x / 2); }
+  function chi2q(p, k) { if (!(p > 0 && p < 1) || !isn(k) || k < 1) return null; let lo = 0, hi = Math.max(10, 4 * k); while (chi2cdf(hi, k) < p) hi *= 2; for (let i = 0; i < 200; i++) { const m = (lo + hi) / 2; if (chi2cdf(m, k) < p) lo = m; else hi = m; } return (lo + hi) / 2; }
+  function zq(p) { if (!(p > 0 && p < 1)) return NaN; let lo = -10, hi = 10; for (let i = 0; i < 200; i++) { const m = (lo + hi) / 2, c = 0.5 * (1 + (m < 0 ? -1 : 1) * gp(0.5, m * m / 2)); if (c < p) lo = m; else hi = m; } return (lo + hi) / 2; }
+  function k2(N, p, al) { if (!isn(N) || N < 2 || !(p > 0 && p < 1) || !(al > 0 && al < 1)) return NaN; const v = N - 1; return zq((1 + p) / 2) * Math.sqrt(v * (1 + 1 / N) / chi2q(1 - al, v)); }
+  function k1(N, p, al) { if (!isn(N) || N < 2 || !(p > 0 && p < 1) || !(al > 0 && al < 1)) return NaN; const zp = zq(p), za = zq(al), a = 1 - za * za / (2 * (N - 1)), b = zp * zp - za * za / N, d = zp * zp - a * b; return d < 0 ? NaN : (zp + Math.sqrt(d)) / a; }
+  return { k1, k2, zq, chi2q };
+})();
+/*ENDCALC*/
+const $ = (i) => document.getElementById(i);
+const num = (id) => parseFloat($(id).value.replace(',', '.'));
+const f3 = (x) => x.toFixed(3).replace('.', ',');
+function calc() {
+  const N = num('N'), m = num('mu'), s = num('sd'), p = num('p'), al = num('al'), K2 = CALC.k2(N, p, al), K1 = CALC.k1(N, p, al);
+  if (isNaN(K2) || isNaN(K1) || Math.floor(N) !== N || !(s > 0) || isNaN(m)) { $('kp').innerHTML = '<div class="kpi flag">Entradas no válidas (N entero &gt;= 2, s &gt; 0, p y confianza entre 0 y 1 exclusivo)</div>'; $('ch').innerHTML = ''; return; }
+  let k = '<div class="kpi"><b>k2 = ' + f3(K2) + '</b>dos lados (Howe)</div><div class="kpi"><b>' + f3(m - K2 * s) + ' a ' + f3(m + K2 * s) + '</b>cubre al menos el ' + (p * 100).toFixed(0) + ' % de la población con confianza ' + al + '</div><div class="kpi"><b>k1 = ' + f3(K1) + '</b>un lado (Natrella)</div><div class="kpi"><b>&le; ' + f3(m + K1 * s) + '</b>límite superior un lado</div><div class="kpi"><b>&ge; ' + f3(m - K1 * s) + '</b>límite inferior un lado</div>';
+  if (N <= 10) k += '<div class="kpi flag"><b>N &le; 10</b>la fórmula de un lado puede alejarse del valor exacto</div>';
+  $('kp').innerHTML = k;
+  const lo = m - 3.5 * s, hi = m + 3.5 * s, X = (v) => 30 + (v - lo) / (hi - lo) * 800; let o = '<rect width="860" height="130" fill="#fff"/><line x1="30" y1="95" x2="830" y2="95" stroke="#999"/>';
+  const bar = (a, b, y, c, t) => '<rect x="' + X(Math.max(a, lo)).toFixed(1) + '" y="' + y + '" width="' + Math.max(1, X(Math.min(b, hi)) - X(Math.max(a, lo))).toFixed(1) + '" height="14" fill="' + c + '"/><text x="' + (X(Math.max(a, lo)) + 3).toFixed(1) + '" y="' + (y + 11) + '" fill="#fff">' + t + '</text>';
+  o += bar(m - K2 * s, m + K2 * s, 14, '#00857c', 'tolerancia dos lados') + bar(m - 1.96 * s, m + 1.96 * s, 36, '#5c6b80', 'sin incertidumbre: media ± 1,96 s (95 %, solo comparación)') + bar(m - K1 * s, hi, 58, '#c98a00', 'un lado inferior') ;
+  o += '<line x1="' + X(m).toFixed(1) + '" y1="10" x2="' + X(m).toFixed(1) + '" y2="100" stroke="#8a1f11" stroke-dasharray="4 3"/><text x="' + X(m).toFixed(1) + '" y="115" text-anchor="middle">media ' + f3(m) + '</text>';
+  $('ch').innerHTML = o;
+}
+calc();
+</script></body></html>

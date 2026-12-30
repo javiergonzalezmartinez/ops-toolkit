@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X27 · Función de pérdida de Taguchi</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td:first-child input{min-width:170px}td input{width:100%;font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px}td.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+@media print{header button{display:none}body{background:#fff}}
+td:first-child input{min-width:80px}.row{display:flex;gap:14px;flex-wrap:wrap}.row label{display:flex;flex-direction:column;font-size:11px;color:#5c6b80}.row input{font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px;width:130px}select{font:inherit}td input[type=date]{min-width:125px}
+.m td{text-align:center;padding:6px;border:1px solid #fff;font-weight:600}.m th{text-align:center}select{margin-left:8px}</style></head><body>
+<header><h1>X27 · Pérdida de Taguchi frente a «dentro/fuera de tolerancia» (ES / EN)</h1><button onclick="calc()">Calcular / Calculate</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data (σ and difference are invented). Calculated in this page, nothing is sent anywhere. σ must come from your own earlier data; if it is a guess, the result is a guess.</div>
+<main>
+<div class="card"><h2>Entradas / Inputs</h2><div class="row">
+<label>Valor objetivo m / target<input id="m" type="number" value="10" step="any" oninput="calc()"></label>
+<label>Semitolerancia Δ / half tolerance<input id="D" type="number" value="0.5" step="any" oninput="calc()"></label>
+<label>Pérdida A al borde de tolerancia (€) / loss at the limit<input id="A" type="number" value="8" step="any" oninput="calc()"></label>
+<label>Media del proceso μ / process mean<input id="mu" type="number" value="10.1" step="any" oninput="calc()"></label>
+<label>Desviación σ del proceso<input id="s" type="number" value="0.15" step="any" oninput="calc()"></label>
+<label>Una pieza medida y / one part<input id="y" type="number" value="10.3" step="any" oninput="calc()"></label></div></div>
+<div class="card"><h2>Resultado / Result</h2><div class="kpis" id="kp"></div>
+<p class="src">Método: pérdida cuadrática L = k(y - m)² (Wikipedia "Taguchi loss function", leída 2 oct 2026), con k = A/Δ² para que la pérdida valga A justo en el límite de tolerancia (esa elección de k es la habitual, aquí es supuesto mío al ser A un dato que pones tú). Pérdida media por pieza con proceso normal: E[L] = k(σ² + (μ - m)²), por la identidad E[(y-m)²] = varianza + sesgo². Comparación «puerta de gol»: coste A × proporción fuera de [m-Δ, m+Δ], con Φ por Abramowitz-Stegun 7.1.26 (error ~1,5·10⁻⁷), suponiendo que toda pieza fuera de tolerancia cuesta A y toda pieza dentro cuesta 0. / Quadratic loss versus goal-post cost.</p></div>
+<div class="card"><h2>Curva de pérdida / Loss curve</h2><svg id="ch" width="860" height="300" font-size="11"></svg></div>
+<div class="note">Límites / Limits: A y la forma cuadrática son modelos, no medidas: la pérdida real puede no ser simétrica ni cuadrática; el cálculo de proceso supone distribución normal; no incluye coste de medir ni de ajustar el proceso; «A» en euros es un valor que debes aportar tú. / A and the quadratic form are modelling assumptions.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  const isn = (x) => typeof x === 'number' && isFinite(x);
+  function Phi(x) { const a = Math.abs(x) / Math.SQRT2, t = 1 / (1 + 0.3275911 * a), y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-a * a); return x >= 0 ? 0.5 * (1 + y) : 0.5 * (1 - y); }
+  function calc(i) {
+    const o = { valid: false };
+    if (![i.m, i.D, i.A, i.mu, i.s, i.y].every(isn) || i.D <= 0 || i.A < 0 || i.s <= 0) return o;
+    o.valid = true; o.k = i.A / (i.D * i.D); o.loss = o.k * Math.pow(i.y - i.m, 2); o.expLoss = o.k * (i.s * i.s + Math.pow(i.mu - i.m, 2));
+    o.pOut = Phi((i.m - i.D - i.mu) / i.s) + 1 - Phi((i.m + i.D - i.mu) / i.s); o.goalLoss = i.A * o.pOut; o.inSpec = Math.abs(i.y - i.m) <= i.D;
+    return o;
+  }
+  return { Phi, calc };
+})();
+/*ENDCALC*/
+const $ = (i) => document.getElementById(i);
+const e2 = (x) => x.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function calc() {
+  const i = {}; ['m', 'D', 'A', 'mu', 's', 'y'].forEach((k) => { i[k] = parseFloat($(k).value); });
+  const r = CALC.calc(i);
+  $('kp').innerHTML = !r.valid ? '<div class="kpi flag">Entradas no válidas</div>' : '<div class="kpi"><b>' + e2(r.k) + '</b>k = A/Δ²</div><div class="kpi"><b>' + e2(r.loss) + ' €</b>pérdida de la pieza y (' + (r.inSpec ? '<span class="ok">dentro</span>' : '<span class="flag">fuera</span>') + ' de tolerancia)</div><div class="kpi"><b>' + e2(r.expLoss) + ' €</b>pérdida media Taguchi por pieza</div><div class="kpi"><b>' + (r.pOut * 100).toFixed(2) + ' %</b>fuera de tolerancia</div><div class="kpi"><b>' + e2(r.goalLoss) + ' €</b>pérdida media «puerta de gol»</div>';
+  let o = '<rect width="860" height="300" fill="#fff"/>';
+  if (r.valid) {
+    const W = 760, H = 220, X0 = 60, Y0 = 20, x0 = i.m - 1.6 * i.D, x1 = i.m + 1.6 * i.D, ymax = r.k * Math.pow(1.6 * i.D, 2);
+    const px = (x) => X0 + (x - x0) / (x1 - x0) * W, py = (v) => Y0 + H - Math.min(v, ymax) / ymax * H;
+    o += '<line x1="' + X0 + '" y1="' + (Y0 + H) + '" x2="' + (X0 + W) + '" y2="' + (Y0 + H) + '" stroke="#999"/><line x1="' + px(i.m - i.D).toFixed(1) + '" y1="' + Y0 + '" x2="' + px(i.m - i.D).toFixed(1) + '" y2="' + (Y0 + H) + '" stroke="#bbb" stroke-dasharray="4"/><line x1="' + px(i.m + i.D).toFixed(1) + '" y1="' + Y0 + '" x2="' + px(i.m + i.D).toFixed(1) + '" y2="' + (Y0 + H) + '" stroke="#bbb" stroke-dasharray="4"/>';
+    const pts = []; for (let j = 0; j <= 80; j++) { const x = x0 + (x1 - x0) * j / 80; pts.push(px(x).toFixed(1) + ',' + py(r.k * Math.pow(x - i.m, 2)).toFixed(1)); }
+    o += '<polyline fill="none" stroke="#00857c" stroke-width="2" points="' + pts.join(' ') + '"/>';
+    o += '<polyline fill="none" stroke="#c98a00" stroke-width="2" points="' + px(x0) + ',' + py(i.A) + ' ' + px(i.m - i.D) + ',' + py(i.A) + ' ' + px(i.m - i.D) + ',' + py(0) + ' ' + px(i.m + i.D) + ',' + py(0) + ' ' + px(i.m + i.D) + ',' + py(i.A) + ' ' + px(x1) + ',' + py(i.A) + '"/>';
+    o += '<circle cx="' + px(Math.max(x0, Math.min(x1, i.y))).toFixed(1) + '" cy="' + py(r.loss).toFixed(1) + '" r="5" fill="#14213d"/>';
+    o += '<text x="' + (X0 + 260) + '" y="' + (Y0 + 12) + '" fill="#00857c">verde: Taguchi k(y-m)²</text><text x="' + (X0 + 260) + '" y="' + (Y0 + 26) + '" fill="#c98a00">naranja: puerta de gol (0 dentro, A fuera)</text><text x="' + X0 + '" y="' + (Y0 + H + 18) + '">y = ' + x0.toFixed(2) + '</text><text x="' + (X0 + W - 60) + '" y="' + (Y0 + H + 18) + '">y = ' + x1.toFixed(2) + '</text><text x="' + X0 + '" y="' + (Y0 + H + 40) + '">Líneas discontinuas: límites de tolerancia. Punto = pieza y (se recorta en el borde si cae fuera del dibujo).</text>';
+  }
+  $('ch').innerHTML = o;
+}
+calc();
+</script></body></html>

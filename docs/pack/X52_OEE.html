@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X52 · OEE disponibilidad x rendimiento x calidad</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td:first-child input{min-width:170px}td input{width:100%;font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px}td.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+@media print{header button{display:none}body{background:#fff}}
+td:first-child input{min-width:80px}.row{display:flex;gap:14px;flex-wrap:wrap}.row label{display:flex;flex-direction:column;font-size:11px;color:#5c6b80}.row input{font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px;width:130px}select{font:inherit}td input[type=date]{min-width:125px}
+.m td{text-align:center;padding:6px;border:1px solid #fff;font-weight:600}.m th{text-align:center}select{margin-left:8px}</style></head><body>
+<header><h1>X52 · OEE: disponibilidad, rendimiento y calidad (ES / EN)</h1><button onclick="calc()">Calcular / Calculate</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data (the numbers of a public worked example, not from any real machine). Calculated in this page, nothing is sent anywhere.</div>
+<main>
+<div class="card"><h2>Entradas / Inputs</h2>
+<div class="row"><label>Tiempo programado (min)<input id="sc" value="480" oninput="calc()"></label><label>Paradas (min: averías, cambios, descansos con máquina parada)<input id="dn" value="90" oninput="calc()" style="width:260px"></label><label>Ciclo ideal (min/unidad)<input id="ic" value="1.5" oninput="calc()"></label><label>Unidades producidas (total)<input id="pr" value="242" oninput="calc()"></label><label>Unidades defectuosas<input id="df" value="21" oninput="calc()"></label></div>
+<p class="src">Punto decimal. Las unidades producidas incluyen las defectuosas. / Total units include the defective ones.</p></div>
+<div class="card"><h2>Resultado / Result</h2><div class="kpis" id="kp"></div>
+<p class="src">Método (Wikipedia «Overall equipment effectiveness», leída 3 oct 2026): disponibilidad = tiempo de operación / tiempo programado; rendimiento = unidades x ciclo ideal / tiempo de operación; calidad = (unidades - defectuosas) / unidades; OEE = A x R x C. Los números de la página (480 min, 90 min de parada, 1,5 min/unidad, 242 unidades, 21 defectuosas) son su ejemplo y están en las pruebas. Aviso: el artículo dice que dos turnos con (75 %, 85 %, 95 %) y (85 %, 95 %, 75 %) tienen ambos un OEE del 56 %; el producto da 60,6 % en los dos (comprobado en las pruebas). Los 56 % de la fuente no cuadran con su propia aritmética; el argumento (mismo OEE, pérdidas distintas) sigue valiendo. En su primer ejemplo (86,6 x 93 x 91,3) da 73,5 % con esos redondeos, no 73,6 %.</p></div>
+<div class="card"><h2>Pérdidas en minutos / Losses in minutes</h2><svg id="ch" width="860" height="130" font-size="11"></svg></div>
+<div class="note">Límites / Limits: el OEE agrega tres cosas distintas y puede esconder dónde está la pérdida; no se compara entre máquinas distintas ni mide personas (la fuente lo advierte); si las paradas planificadas se cuentan o no dentro del tiempo programado cambia el resultado: aquí no se descuentan. El 85 % «de clase mundial» no es un objetivo universal. El reparto de pérdidas de rendimiento y calidad en minutos es mío. / A ratio of ratios: does not locate the loss by itself.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  const isn = (x) => typeof x === 'number' && isFinite(x);
+  function oee(sc, dn, ic, pr, df) {
+    if (![sc, dn, ic, pr, df].every(isn) || sc <= 0 || dn < 0 || dn >= sc || ic <= 0 || pr <= 0 || df < 0 || df > pr) return { ok: false };
+    const op = sc - dn, A = op / sc, tp = pr * ic, R = tp / op, Q = (pr - df) / pr;
+    return { ok: true, op, A, R, Q, oee: A * R * Q, over: R > 1, lossA: dn, lossR: op - tp, lossQ: df * ic, good: (pr - df) * ic };
+  }
+  return { oee };
+})();
+/*ENDCALC*/
+const $ = (i) => document.getElementById(i);
+const num = (id) => parseFloat($(id).value.replace(',', '.'));
+const pc = (x) => (x * 100).toFixed(2).replace('.', ',') + ' %';
+function calc() {
+  const r = CALC.oee(num('sc'), num('dn'), num('ic'), num('pr'), num('df'));
+  if (!r.ok) { $('kp').innerHTML = '<div class="kpi flag">Entradas no válidas (paradas &lt; tiempo programado; defectuosas &lt;= producidas; ciclo &gt; 0)</div>'; $('ch').innerHTML = ''; return; }
+  $('kp').innerHTML = '<div class="kpi"><b>' + pc(r.oee) + '</b>OEE</div><div class="kpi"><b>' + pc(r.A) + '</b>disponibilidad</div><div class="kpi"><b>' + pc(r.R) + '</b>rendimiento</div><div class="kpi"><b>' + pc(r.Q) + '</b>calidad</div>' + (r.over ? '<div class="kpi flag"><b>R &gt; 100 %</b>la fuente dice que indica un error de definición (ciclo ideal o conteo)</div>' : '');
+  const sc = num('sc'), W = 780, X0 = 40, seg = [[r.good, '#00857c', 'bueno'], [r.lossQ, '#8a1f11', 'calidad'], [Math.max(0, r.lossR), '#c98a00', 'rendimiento'], [r.lossA, '#5c6b80', 'paradas']];
+  let x = X0, o = '<rect width="860" height="130" fill="#fff"/>';
+  seg.forEach((g) => { const w = g[0] / sc * W; o += '<rect x="' + x.toFixed(1) + '" y="30" width="' + w.toFixed(1) + '" height="34" fill="' + g[1] + '"/>'; if (w > 95) o += '<text x="' + (x + 4).toFixed(1) + '" y="52" fill="#fff">' + g[2] + ' ' + g[0].toFixed(0) + '</text>'; x += w; });
+  o += '<text x="' + X0 + '" y="22">Tiempo programado ' + sc + ' min: tiempo que produjo piezas buenas, perdido por defectos, por velocidad y por paradas (min)</text><text x="' + X0 + '" y="86" fill="#14213d">' + seg.map((g) => g[2] + ' ' + g[0].toFixed(1).replace('.', ',') + ' min').join('  |  ') + '</text><text x="' + X0 + '" y="108" fill="#5c6b80">verde: unidades buenas x ciclo ideal; rojo: defectuosas x ciclo ideal (mío); ámbar: operación - unidades x ciclo ideal; gris: paradas</text>';
+  $('ch').innerHTML = o;
+}
+calc();
+</script></body></html>

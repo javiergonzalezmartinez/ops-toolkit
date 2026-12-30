@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X43 · Dimensionado de kanban</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td:first-child input{min-width:170px}td input{width:100%;font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px}td.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+@media print{header button{display:none}body{background:#fff}}
+td:first-child input{min-width:80px}.row{display:flex;gap:14px;flex-wrap:wrap}.row label{display:flex;flex-direction:column;font-size:11px;color:#5c6b80}.row input{font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px;width:130px}select{font:inherit}td input[type=date]{min-width:125px}
+.m td{text-align:center;padding:6px;border:1px solid #fff;font-weight:600}.m th{text-align:center}select{margin-left:8px}</style></head><body>
+<header><h1>X43 · Dimensionado de tarjetas kanban (ES / EN)</h1><button onclick="calc()">Calcular / Calculate</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data (demand, lead time and container are invented). Calculated in this page, nothing is sent anywhere.</div>
+<main>
+<div class="card"><h2>Entradas / Inputs</h2>
+<div class="row"><label>Demanda diaria / Daily demand<input id="d" value="110" oninput="calc()"></label><label>Plazo de reposición (días) / Lead time (days)<input id="l" value="2" oninput="calc()"></label><label>Tamaño de contenedor / Container size<input id="c" value="25" oninput="calc()"></label></div>
+<div class="row" style="margin-top:8px"><label>Factor de seguridad S (%), método A / Safety factor, method A<input id="s" value="20" oninput="calc()"></label><label>Días de escaneo adicionales, método B / Extra scan days, method B<input id="sd" value="1" oninput="calc()"></label><label>Stock de seguridad (unidades), método B / Safety stock, method B<input id="ss" value="50" oninput="calc()"></label></div></div>
+<div class="card"><h2>Resultado / Result</h2><div class="kpis" id="kp"></div>
+<p class="src">Dos métodos publicados (leídos 2 oct 2026). Método A (metricgate.com/docs/kanban-system-analysis): N = D·L·(1+S)/C, redondeado hacia arriba. Método B (Oracle JD Edwards, «Kanban Equation 1», docs.oracle.com): tamaño de kanban = demanda alta diaria × (plazo + días de escaneo) + stock de seguridad; tarjetas = tamaño / contenedor, redondeado hacia arriba; las pruebas reproducen su ejemplo (110 × (2+1) + 50 = 380; 380 / 25 = 15,2, 16 tarjetas). Las dos fórmulas no son equivalentes: tratan la seguridad de forma distinta y no deben compararse como si midieran lo mismo. Nada aquí valida un valor de S ni de stock de seguridad: son decisiones tuyas. / The two published formulas treat safety differently.</p></div>
+<div class="card"><h2>Comparación / Comparison</h2><svg id="c1" width="860" height="150" font-size="11"></svg></div>
+<div class="note">Límites / Limits: supone demanda diaria estable y un plazo conocido; con demanda que fluctúa mucho hay que mirar la demanda alta y revisar el sistema con datos reales; no modela averías, cambios de formato ni calidad. El número de tarjetas limita el inventario en circulación, no garantiza el servicio. / Assumes stable demand and known lead time.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  const isn = (x) => typeof x === 'number' && isFinite(x);
+  const up = (x) => Math.ceil(x - 1e-9);
+  function kanban(d, l, c, sPct, sd, ss) {
+    const o = { valid: false };
+    if (![d, l, c, sPct, sd, ss].every(isn) || d <= 0 || l <= 0 || c <= 0 || sPct < 0 || sd < 0 || ss < 0) return o;
+    o.valid = true; o.rawA = d * l * (1 + sPct / 100) / c; o.cardsA = up(o.rawA);
+    o.sizeB = d * (l + sd) + ss; o.rawB = o.sizeB / c; o.cardsB = up(o.rawB); return o;
+  }
+  return { kanban };
+})();
+/*ENDCALC*/
+const $ = (i) => document.getElementById(i);
+const f2 = (x) => x.toFixed(2).replace('.', ',');
+function calc() {
+  const num = (i) => parseFloat($(i).value.replace(',', '.'));
+  const r = CALC.kanban(num('d'), num('l'), num('c'), num('s'), num('sd'), num('ss'));
+  if (!r.valid) { $('kp').innerHTML = '<div class="kpi flag">Entradas no válidas (demanda, plazo y contenedor > 0; resto ≥ 0)</div>'; $('c1').innerHTML = ''; return; }
+  $('kp').innerHTML = '<div class="kpi"><b>' + r.cardsA + '</b>tarjetas, método A (' + f2(r.rawA) + ' sin redondear)</div><div class="kpi"><b>' + r.cardsB + '</b>tarjetas, método B (' + f2(r.rawB) + ' sin redondear)</div><div class="kpi"><b>' + r.sizeB + '</b>tamaño de kanban, método B (unidades)</div><div class="kpi"><b>' + Math.round(r.cardsA * num('c')) + ' / ' + Math.round(r.cardsB * num('c')) + '</b>unidades en circulación A / B</div>';
+  const mx = Math.max(r.cardsA, r.cardsB, 1), X0 = 140, W = 600;
+  let o = '<rect width="860" height="150" fill="#fff"/>';
+  [['Método A', r.cardsA, '#00857c'], ['Método B', r.cardsB, '#c98a00']].forEach((q, i) => { const y = 25 + i * 50, w = q[1] / mx * W; o += '<text x="10" y="' + (y + 16) + '">' + q[0] + '</text><rect x="' + X0 + '" y="' + y + '" width="' + w.toFixed(1) + '" height="28" fill="' + q[2] + '"/><text x="' + (X0 + w + 6).toFixed(1) + '" y="' + (y + 18) + '">' + q[1] + ' tarjetas</text>'; });
+  o += '<text x="' + X0 + '" y="140" fill="#5c6b80">barras = tarjetas (redondeadas hacia arriba); los dos métodos usan fórmulas distintas</text>';
+  $('c1').innerHTML = o;
+}
+calc();
+</script></body></html>

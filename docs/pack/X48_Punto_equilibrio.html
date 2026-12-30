@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X48 · Punto de equilibrio</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td:first-child input{min-width:170px}td input{width:100%;font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px}td.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+@media print{header button{display:none}body{background:#fff}}
+td:first-child input{min-width:80px}.row{display:flex;gap:14px;flex-wrap:wrap}.row label{display:flex;flex-direction:column;font-size:11px;color:#5c6b80}.row input{font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px;width:130px}select{font:inherit}td input[type=date]{min-width:125px}
+.m td{text-align:center;padding:6px;border:1px solid #fff;font-weight:600}.m th{text-align:center}select{margin-left:8px}</style></head><body>
+<header><h1>X48 · Punto de equilibrio y cruce entre dos alternativas (ES / EN)</h1><button onclick="calc()">Calcular / Calculate</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data (made-up prices and costs, not from any real product). Calculated in this page, nothing is sent anywhere.</div>
+<main>
+<div class="card"><h2>Entradas / Inputs</h2>
+<div class="row"><label>Precio de venta por unidad<input id="p" value="12.50" oninput="calc()"></label><label>Coste variable por unidad<input id="v" value="7.40" oninput="calc()"></label><label>Costes fijos del periodo<input id="f" value="18000" oninput="calc()"></label><label>Volumen previsto (unidades)<input id="q" value="4500" oninput="calc()"></label></div>
+<p class="src">Alternativa B (opcional, para ver dónde se cruzan los costes totales; déjalos vacíos para no usarla):</p>
+<div class="row"><label>B: coste fijo del periodo<input id="fb" value="30000" oninput="calc()"></label><label>B: coste variable por unidad<input id="vb" value="5.60" oninput="calc()"></label></div>
+<p class="src">Punto decimal. El coste variable de la alternativa A es el de arriba. / Decimal point. Alternative A uses the variable cost above.</p></div>
+<div class="card"><h2>Resultado / Result</h2><div class="kpis" id="kp"></div>
+<p class="src">Método (Wikipedia «Break-even point», leída 3 oct 2026): contribución unitaria C = P - V; punto de equilibrio en unidades = costes fijos / C; en ingresos = costes fijos / (C/P). Mío, no tomado de esa fuente: el beneficio al volumen previsto (q·C - costes fijos), el margen de seguridad (volumen previsto frente al equilibrio) y el cruce de costes totales de dos alternativas (CF_A + V_A·q = CF_B + V_B·q, de donde q = (CF_B - CF_A)/(V_A - V_B)). Los costes y el precio se suponen constantes y lineales.</p></div>
+<div class="card"><h2>Ingresos y costes / Revenue and cost</h2><svg id="c1" width="860" height="300" font-size="11"></svg></div>
+<div class="note">Límites / Limits: precio y coste variable constantes, un solo producto, sin escalones de costes fijos ni descuentos por volumen, sin coste de oportunidad ni dinero en el tiempo; el equilibrio en unidades es fraccionario y en la práctica se redondea hacia arriba. / Linear model, single product, no step costs.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  const isn = (x) => typeof x === 'number' && isFinite(x);
+  function be(p, v, f, q) {
+    const o = { valid: false };
+    if (!isn(p) || !isn(v) || !isn(f) || p <= 0 || v < 0 || f < 0) return o;
+    o.c = p - v; o.ratio = o.c / p;
+    if (o.c <= 0) return o;
+    o.valid = true; o.units = f / o.c; o.rev = f / o.ratio;
+    if (isn(q) && q >= 0) { o.profit = q * o.c - f; o.safety = q > 0 ? (q - o.units) / q : NaN; }
+    return o;
+  }
+  function cross(fa, va, fb, vb) {
+    if (![fa, va, fb, vb].every(isn) || fa < 0 || fb < 0 || va < 0 || vb < 0) return { valid: false };
+    if (va === vb) return { valid: true, none: true, same: fa === fb };
+    const q = (fb - fa) / (va - vb); return { valid: true, none: false, q: q, positive: q > 0 };
+  }
+  return { be, cross };
+})();
+/*ENDCALC*/
+const $ = (i) => document.getElementById(i);
+const nm = (x, d) => x.toFixed(d).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+const num = (id) => $(id).value.trim() === '' ? NaN : parseFloat($(id).value.replace(',', '.'));
+function calc() {
+  const p = num('p'), v = num('v'), f = num('f'), q = num('q'), r = CALC.be(p, v, f, q);
+  if (!r.valid) { $('kp').innerHTML = '<div class="kpi flag">Entradas no válidas (precio &gt; coste variable &gt;= 0; costes fijos &gt;= 0)</div>'; $('c1').innerHTML = ''; return; }
+  let k = '<div class="kpi"><b>' + nm(r.c, 2) + '</b>contribución por unidad</div><div class="kpi"><b>' + nm(r.units, 1) + ' u</b>punto de equilibrio</div><div class="kpi"><b>' + nm(r.rev, 0) + '</b>equilibrio en ingresos</div>';
+  if (r.profit !== undefined) k += '<div class="kpi ' + (r.profit < 0 ? 'flag' : '') + '"><b>' + nm(r.profit, 0) + '</b>beneficio al volumen previsto (mío)</div><div class="kpi ' + (r.safety < 0 ? 'flag' : '') + '"><b>' + nm(r.safety * 100, 1) + ' %</b>margen de seguridad (mío)</div>';
+  const fb = num('fb'), vb = num('vb'), hasB = !isNaN(fb) && !isNaN(vb), x = hasB ? CALC.cross(f, v, fb, vb) : null;
+  if (hasB && x.valid) k += x.none ? '<div class="kpi"><b>sin cruce</b>mismo coste variable</div>' : '<div class="kpi"><b>' + nm(x.q, 0) + ' u</b>cruce de costes A y B' + (x.positive ? '' : ' (volumen negativo: no se cruzan)') + '</div>';
+  $('kp').innerHTML = k;
+  const hiQ = Math.max(r.units * 2, isNaN(q) ? 0 : q * 1.2, hasB && x.valid && !x.none && x.positive ? x.q * 1.2 : 0), X0 = 60, W = 760, Hh = 240, Y0 = 20;
+  const yMax = Math.max(p * hiQ, f + v * hiQ, hasB ? fb + vb * hiQ : 0), X = (u) => X0 + u / hiQ * W, Y = (m) => Y0 + Hh - m / yMax * Hh;
+  let o = '<rect width="860" height="300" fill="#fff"/><line x1="' + X0 + '" y1="' + (Y0 + Hh) + '" x2="' + (X0 + W) + '" y2="' + (Y0 + Hh) + '" stroke="#999"/><line x1="' + X0 + '" y1="' + Y0 + '" x2="' + X0 + '" y2="' + (Y0 + Hh) + '" stroke="#999"/>';
+  const ln = (a, b, col, dash) => '<line x1="' + X(0) + '" y1="' + Y(a).toFixed(1) + '" x2="' + X(hiQ) + '" y2="' + Y(a + b * hiQ).toFixed(1) + '" stroke="' + col + '" stroke-width="2.2"' + (dash ? ' stroke-dasharray="6 4"' : '') + '/>';
+  o += ln(0, p, '#00857c') + ln(f, v, '#c98a00') + (hasB ? ln(fb, vb, '#5c6b80', true) : '');
+  o += '<circle cx="' + X(r.units).toFixed(1) + '" cy="' + Y(p * r.units).toFixed(1) + '" r="5" fill="#8a1f11"/><text x="' + (X(r.units) + 8).toFixed(1) + '" y="' + (Y(p * r.units) + 14).toFixed(1) + '" fill="#8a1f11">equilibrio ' + nm(r.units, 0) + ' u</text>';
+  if (!isNaN(q)) o += '<line x1="' + X(q).toFixed(1) + '" y1="' + Y0 + '" x2="' + X(q).toFixed(1) + '" y2="' + (Y0 + Hh) + '" stroke="#14213d" stroke-dasharray="3 3"/><text x="' + (X(q) + 4).toFixed(1) + '" y="' + (Y0 + 10) + '">previsto ' + nm(q, 0) + '</text>';
+  if (hasB && x.valid && !x.none && x.positive) o += '<circle cx="' + X(x.q).toFixed(1) + '" cy="' + Y(f + v * x.q).toFixed(1) + '" r="4" fill="#5c6b80"/>';
+  o += '<text x="' + X0 + '" y="' + (Y0 + Hh + 18) + '">0</text><text x="' + (X0 + W) + '" y="' + (Y0 + Hh + 18) + '" text-anchor="end">' + nm(hiQ, 0) + ' u</text>';
+  o += '<text x="60" y="288" fill="#00857c">verde: ingresos</text><text x="200" y="288" fill="#c98a00">ámbar: coste total A</text>' + (hasB ? '<text x="360" y="288" fill="#5c6b80">gris: coste total B</text>' : '');
+  $('c1').innerHTML = o;
+}
+calc();
+</script></body></html>

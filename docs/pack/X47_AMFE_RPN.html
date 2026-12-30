@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X47 · AMFE con RPN</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td:first-child input{min-width:170px}td input{width:100%;font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px}td.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+@media print{header button{display:none}body{background:#fff}}
+td:first-child input{min-width:80px}.row{display:flex;gap:14px;flex-wrap:wrap}.row label{display:flex;flex-direction:column;font-size:11px;color:#5c6b80}.row input{font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px;width:130px}select{font:inherit}td input[type=date]{min-width:125px}
+.m td{text-align:center;padding:6px;border:1px solid #fff;font-weight:600}.m th{text-align:center}select{margin-left:8px}</style></head><body>
+<header><h1>X47 · AMFE: número de prioridad de riesgo (RPN) (ES / EN)</h1><button onclick="calc()">Calcular / Calculate</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data (made-up failure modes and ratings, not a real FMEA). Calculated in this page, nothing is sent anywhere.</div>
+<main>
+<div class="card"><h2>Entradas / Inputs</h2>
+<div class="row"><label>Umbral de gravedad para avisar (1-10)<input id="th" value="9" oninput="calc()"></label></div>
+<p class="src">Un modo de fallo por línea: «modo; gravedad; ocurrencia; detección», con enteros de 1 a 10 (10 = peor; en detección 10 = casi imposible de detectar). / One failure mode per line: "mode; severity; occurrence; detection", integers 1 to 10 (10 = worst; for detection 10 = hardest to detect).</p>
+<textarea id="dt" rows="8" style="width:100%;font:12px monospace" oninput="calc()">Sellado incompleto; 8; 4; 5
+Etiqueta equivocada; 9; 2; 3
+Peso fuera de rango; 6; 6; 2
+Rayón en el envase; 3; 7; 4
+Pérdida de lote por contaminación; 10; 1; 6
+Retraso en la entrega; 4; 5; 5</textarea></div>
+<div class="card"><h2>Resultado / Result</h2><div class="kpis" id="kp"></div>
+<p class="src">Método (Wikipedia «Failure mode and effects analysis», leída 3 oct 2026): RPN = gravedad × probabilidad de ocurrencia × detección. La misma página advierte que las puntuaciones son ordinales y que multiplicarlas puede invertir el orden de riesgo (un modo menos grave con RPN mayor que otro más grave), y que la guía AIAG/VDA de 2019 sustituyó el RPN por la «prioridad de acción» (que esta página no calcula). La escala 1-10 la uso como entrada habitual, no la he verificado en esa fuente. Mío: el aviso por umbral de gravedad (por defecto 9) y el recuento de pares con orden invertido (gravedad mayor, RPN menor); sirven para ver el problema que describe la fuente, no son un método de la fuente.</p></div>
+<div class="card"><h2>Modos de fallo por RPN / Failure modes by RPN</h2><svg id="c1" width="860" height="230" font-size="11"></svg><div id="tb"></div></div>
+<div class="note">Límites / Limits: el RPN ordena, no mide riesgo real; no sustituye el criterio del equipo ni la prioridad de acción AIAG/VDA; las puntuaciones deben salir de un equipo con datos, no de esta página. / RPN only ranks; it is not a measured risk.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  const isn = (x) => typeof x === 'number' && isFinite(x);
+  const okr = (v) => isn(v) && Number.isInteger(v) && v >= 1 && v <= 10;
+  function parse(t) { return String(t).split(/\n/).map((l) => l.trim()).filter((l) => l.length).map((l) => { const p = l.split(';').map((v) => v.trim()); return { name: p[0], s: parseFloat(p[1]), o: parseFloat(p[2]), d: parseFloat(p[3]), n: p.length }; }); }
+  function fmea(rows, th) {
+    const o = { valid: false };
+    if (!rows.length || !okr(th) || rows.some((r) => !r.name || r.n !== 4 || !okr(r.s) || !okr(r.o) || !okr(r.d))) return o;
+    o.valid = true; o.rows = rows.map((r, i) => ({ name: r.name, s: r.s, o: r.o, d: r.d, rpn: r.s * r.o * r.d, i, high: r.s >= th }));
+    o.sorted = o.rows.slice().sort((a, b) => b.rpn - a.rpn || b.s - a.s || a.i - b.i);
+    o.sorted.forEach((r, k) => { r.rank = k + 1; });
+    let rev = 0; for (let a = 0; a < o.rows.length; a++) for (let b = 0; b < o.rows.length; b++) if (o.rows[a].s > o.rows[b].s && o.rows[a].rpn < o.rows[b].rpn) rev++;
+    o.reversed = rev; o.highBelow = o.sorted.filter((r) => r.high && r.rank > Math.ceil(o.rows.length / 2)).length; return o;
+  }
+  return { parse, fmea };
+})();
+/*ENDCALC*/
+const $ = (i) => document.getElementById(i);
+const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+function calc() {
+  const r = CALC.fmea(CALC.parse($('dt').value), parseFloat($('th').value));
+  if (!r.valid) { $('kp').innerHTML = '<div class="kpi flag">Entradas no válidas (cada línea: modo; S; O; D con enteros de 1 a 10; umbral entero de 1 a 10)</div>'; $('c1').innerHTML = ''; $('tb').innerHTML = ''; return; }
+  const top = r.sorted[0];
+  $('kp').innerHTML = '<div class="kpi"><b>' + r.rows.length + '</b>modos de fallo</div><div class="kpi"><b>' + top.rpn + '</b>RPN más alto (' + esc(top.name) + ')</div><div class="kpi ' + (r.reversed ? 'flag' : '') + '"><b>' + r.reversed + '</b>pares con orden invertido (más grave, RPN menor)</div><div class="kpi ' + (r.highBelow ? 'flag' : '') + '"><b>' + r.highBelow + '</b>modos de gravedad alta en la mitad baja del ranking</div>';
+  const N = r.sorted.length, X0 = 230, W = 440, bh = 22, gap = 10, H = 20 + N * (bh + gap) + 8, mx = Math.max(...r.sorted.map((x) => x.rpn)); let o = '<rect width="860" height="' + H + '" fill="#fff"/>';
+  r.sorted.forEach((x, i) => { const y = 10 + i * (bh + gap), w = x.rpn / mx * W; o += '<text x="8" y="' + (y + 15) + '">' + esc(x.name.length > 32 ? x.name.slice(0, 31) + '…' : x.name) + '</text><rect x="' + X0 + '" y="' + y + '" width="' + w.toFixed(1) + '" height="' + bh + '" fill="' + (x.high ? '#8a1f11' : '#00857c') + '"/><text x="' + (X0 + w + 6).toFixed(1) + '" y="' + (y + 15) + '">' + x.rpn + '  (S' + x.s + ' O' + x.o + ' D' + x.d + ')</text>'; });
+  $('c1').setAttribute('height', H); $('c1').innerHTML = o;
+  $('tb').innerHTML = '<p class="src">Rojo = gravedad por encima o igual al umbral.</p><table><tr><th>Puesto</th><th>Modo</th><th>S</th><th>O</th><th>D</th><th>RPN</th></tr>' + r.sorted.map((x) => '<tr><td>' + x.rank + '</td><td>' + esc(x.name) + (x.high ? ' <span class="flag">(gravedad alta)</span>' : '') + '</td><td class="r">' + x.s + '</td><td class="r">' + x.o + '</td><td class="r">' + x.d + '</td><td class="r">' + x.rpn + '</td></tr>').join('') + '</table>';
+}
+calc();
+</script></body></html>
