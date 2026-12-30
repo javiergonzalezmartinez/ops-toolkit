@@ -20,10 +20,16 @@
 <p class="note" data-en="Default values are illustrative examples, not real data. Results depend on the numbers you enter." data-es="Los valores por defecto son ejemplos, no datos reales. El resultado depende de los números que introduzcas."></p>
 
 <div class="out" style="background:#eef4ff;border:1px solid #cddcf5">
+<div class="cta-es">
 <strong>Kit de herramientas de fabricación · Manufacturing toolkit (91 páginas)</strong><br>
-Una página por herramienta, sin dependencias y sin conexión, en español e inglés: OEE y pérdidas, DOE, fiabilidad, colas, inventario, calidad, KPIs, energía.
+Una página por herramienta, sin dependencias y sin conexión: OEE y pérdidas, DOE, fiabilidad, colas, inventario, calidad, KPIs, energía. En español e inglés, con datos de ejemplo y exportación a CSV.
 <br><a href="pack/00_Indice.html"><strong>Abrir el índice de las 91 herramientas →</strong></a>
-<br><span class="note">91 single-file calculators: OEE and losses, DOE, reliability, queueing, inventory, quality, KPIs, energy. Offline, Spanish and English.</span>
+</div>
+<div class="cta-en">
+<strong>Manufacturing toolkit (91 calculators)</strong><br>
+One page per tool, no dependencies, no network: OEE and losses, DOE, reliability, queueing, inventory, quality, KPIs, energy. Spanish and English, with example data and CSV export.
+<br><a href="pack/00_Indice.html"><strong>Open the index of the 91 tools →</strong></a>
+</div>
 </div>
 
 <h2 data-en="Company hourly cost" data-es="Coste hora de la empresa"></h2>
@@ -73,6 +79,8 @@ function calc(){
 }
 function render(){
   document.documentElement.lang = lang;
+  document.querySelectorAll('.cta-es').forEach(e => e.style.display = lang === 'es' ? '' : 'none');
+  document.querySelectorAll('.cta-en').forEach(e => e.style.display = lang === 'en' ? '' : 'none');
   document.querySelectorAll("[data-en]").forEach(e => e.textContent = e.dataset[lang]);
   calc();
 }
