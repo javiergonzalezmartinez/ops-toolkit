@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X46 · Takt y equilibrado de línea</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td:first-child input{min-width:170px}td input{width:100%;font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px}td.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+@media print{header button{display:none}body{background:#fff}}
+td:first-child input{min-width:80px}.row{display:flex;gap:14px;flex-wrap:wrap}.row label{display:flex;flex-direction:column;font-size:11px;color:#5c6b80}.row input{font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px;width:130px}select{font:inherit}td input[type=date]{min-width:125px}
+.m td{text-align:center;padding:6px;border:1px solid #fff;font-weight:600}.m th{text-align:center}select{margin-left:8px}</style></head><body>
+<header><h1>X46 · Takt time y equilibrado de línea (ES / EN)</h1><button onclick="calc()">Calcular / Calculate</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data (made-up tasks and times, not a real line). Calculated in this page, nothing is sent anywhere.</div>
+<main>
+<div class="card"><h2>Entradas / Inputs</h2>
+<div class="row"><label>Tiempo disponible por periodo (s)<input id="tt" value="25200" oninput="calc()"></label><label>Demanda del periodo (unidades)<input id="dm" value="1000" oninput="calc()"></label></div>
+<p class="src">Una tarea por línea: «nombre; tiempo en s; predecesoras separadas por coma (vacío si ninguna)». Punto decimal; los nombres de las predecesoras no pueden llevar coma. / One task per line: "name; time in s; predecessors comma-separated (empty if none)".</p>
+<textarea id="dt" rows="10" style="width:100%;font:12px monospace" oninput="calc()">A; 12;
+B; 9; A
+C; 11; A
+D; 6; B
+E; 14; B, C
+F; 8; D, E
+G; 7; E
+H; 5; F, G
+I; 13; H
+J; 6; I</textarea></div>
+<div class="card"><h2>Resultado / Result</h2><div class="kpis" id="kp"></div>
+<p class="src">Método: takt = tiempo disponible / demanda (Wikipedia «Takt time», leída 3 oct 2026; su ejemplo, 10 unidades en 40 h = 4 h entre inicios, se reproduce en las pruebas). Equilibrado (apuntes de línea de montaje en gyansanchay.csjmu.ac.in, L14.pdf, leídos 3 oct 2026): ciclo de estación C = tiempo / demanda, mínimo teórico de estaciones Nt = ΣT / C redondeado hacia arriba, eficiencia = ΣT / (N·C); su ejemplo de 195 s y C = 50,4 s da Nt = 3,87 → 4 y, con 5 estaciones, 77 %; el texto que leí no incluía la tabla de tareas, así que solo esos números se reproducen en las pruebas. La regla de asignación (la tarea de mayor tiempo entre las que ya pueden empezar y caben) es una elección mía; la fuente dice que se elige una regla y no cuál. No garantiza el mínimo de estaciones.</p></div>
+<div class="card"><h2>Estaciones / Stations</h2><svg id="c1" width="860" height="230" font-size="11"></svg><div id="tb"></div></div>
+<div class="note">Límites / Limits: el takt no descuenta paradas, descansos ni averías (réstalos del tiempo disponible); la regla heurística puede dar más estaciones que el óptimo; no modela variabilidad de tiempos ni tareas que no se pueden repartir. / Takt ignores downtime and breaks unless you subtract them; heuristic, not optimal; no time variability.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  const isn = (x) => typeof x === 'number' && isFinite(x);
+  function parse(t) { return String(t).split(/\n/).map((l) => l.trim()).filter((l) => l.length).map((l) => { const p = l.split(';'); return { name: (p[0] || '').trim(), t: parseFloat((p[1] || '').trim()), pre: (p[2] || '').split(',').map((v) => v.trim()).filter((v) => v.length), n: p.length }; }); }
+  function takt(avail, demand) { return isn(avail) && isn(demand) && avail > 0 && demand > 0 ? avail / demand : NaN; }
+  function balance(tasks, C) {
+    const o = { valid: false };
+    if (!tasks.length || !isn(C) || C <= 0) return o;
+    const names = tasks.map((x) => x.name);
+    if (tasks.some((x) => !x.name || x.n < 2 || !isn(x.t) || x.t <= 0 || x.pre.some((q) => names.indexOf(q) < 0 || q === x.name)) || new Set(names).size !== names.length) return o;
+    o.valid = true; o.C = C; o.total = tasks.reduce((a, x) => a + x.t, 0); o.nt = Math.ceil(o.total / C - 1e-9); o.ntRaw = o.total / C;
+    o.tooLong = tasks.filter((x) => x.t > C + 1e-9).map((x) => x.name);
+    if (o.tooLong.length) { o.stations = null; return o; }
+    const done = new Set(), st = []; let guard = 0;
+    while (done.size < tasks.length && guard++ < 10000) {
+      const s = { tasks: [], load: 0 };
+      for (;;) {
+        const ok = tasks.filter((x) => !done.has(x.name) && x.pre.every((q) => done.has(q)) && s.load + x.t <= C + 1e-9);
+        if (!ok.length) break;
+        ok.sort((a, b) => b.t - a.t || names.indexOf(a.name) - names.indexOf(b.name));
+        const x = ok[0]; s.tasks.push(x); s.load += x.t; done.add(x.name);
+      }
+      if (!s.tasks.length) { o.valid = false; o.cycle = true; return o; }
+      st.push(s);
+    }
+    if (done.size < tasks.length) { o.valid = false; o.cycle = true; return o; }
+    o.stations = st; o.eff = o.total / (st.length * C); return o;
+  }
+  function eff(total, N, C) { return total / (N * C); }
+  return { parse, takt, balance, eff };
+})();
+/*ENDCALC*/
+const $ = (i) => document.getElementById(i);
+const f1 = (x) => x.toFixed(1).replace('.', ',');
+const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+function calc() {
+  const C = CALC.takt(parseFloat($('tt').value), parseFloat($('dm').value)), r = CALC.balance(CALC.parse($('dt').value), C);
+  if (!r.valid) { $('kp').innerHTML = '<div class="kpi flag">Entradas no válidas (tiempo y demanda &gt; 0; tareas: nombre; tiempo &gt; 0; predecesoras existentes y sin ciclos)</div>'; $('c1').innerHTML = ''; $('tb').innerHTML = ''; return; }
+  let k = '<div class="kpi"><b>' + f1(C) + ' s</b>takt (ciclo de estación)</div><div class="kpi"><b>' + f1(r.total) + ' s</b>trabajo total</div><div class="kpi"><b>' + r.nt + '</b>estaciones mínimas teóricas (' + r.ntRaw.toFixed(2).replace('.', ',') + ')</div>';
+  if (r.tooLong.length) { $('kp').innerHTML = k + '<div class="kpi flag"><b>No cabe</b>tareas más largas que el takt: ' + esc(r.tooLong.join(', ')) + '</div>'; $('c1').innerHTML = ''; $('tb').innerHTML = ''; return; }
+  k += '<div class="kpi"><b>' + r.stations.length + '</b>estaciones con la regla de esta página</div><div class="kpi"><b>' + (r.eff * 100).toFixed(1).replace('.', ',') + ' %</b>eficiencia del equilibrado</div>';
+  $('kp').innerHTML = k;
+  const N = r.stations.length, X0 = 90, W = 700, bh = 22, gap = 10, H = 20 + N * (bh + gap) + 30; let o = '<rect width="860" height="' + H + '" fill="#fff"/><line x1="' + (X0 + W) + '" y1="8" x2="' + (X0 + W) + '" y2="' + (H - 24) + '" stroke="#8a1f11" stroke-width="2"/><text x="' + (X0 + W - 4) + '" y="' + (H - 8) + '" text-anchor="end" fill="#8a1f11">takt ' + f1(C) + ' s</text>';
+  const cols = ['#00857c', '#14213d', '#c98a00', '#5c6b80']; r.stations.forEach((s, i) => { const y = 12 + i * (bh + gap); let x = X0; o += '<text x="8" y="' + (y + 15) + '">Estación ' + (i + 1) + '</text>'; s.tasks.forEach((t, j) => { const w = t.t / C * W; o += '<rect x="' + x.toFixed(1) + '" y="' + y + '" width="' + w.toFixed(1) + '" height="' + bh + '" fill="' + cols[j % 4] + '" stroke="#fff"/><text x="' + (x + 4).toFixed(1) + '" y="' + (y + 15) + '" fill="#fff">' + esc(t.name) + '</text>'; x += w; }); });
+  $('c1').setAttribute('height', H); $('c1').innerHTML = o;
+  $('tb').innerHTML = '<table><tr><th>Estación</th><th>Tareas</th><th>Carga (s)</th><th>Ocupación</th></tr>' + r.stations.map((s, i) => '<tr><td>' + (i + 1) + '</td><td>' + esc(s.tasks.map((t) => t.name).join(', ')) + '</td><td class="r">' + f1(s.load) + '</td><td class="r">' + (s.load / C * 100).toFixed(1).replace('.', ',') + ' %</td></tr>').join('') + '</table>';
+}
+calc();
+</script></body></html>

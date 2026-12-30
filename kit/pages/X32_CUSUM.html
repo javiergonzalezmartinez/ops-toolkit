@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X32 · Carta CUSUM</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td:first-child input{min-width:170px}td input{width:100%;font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px}td.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+@media print{header button{display:none}body{background:#fff}}
+td:first-child input{min-width:80px}.row{display:flex;gap:14px;flex-wrap:wrap}.row label{display:flex;flex-direction:column;font-size:11px;color:#5c6b80}.row input{font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px;width:130px}select{font:inherit}td input[type=date]{min-width:125px}
+.m td{text-align:center;padding:6px;border:1px solid #fff;font-weight:600}.m th{text-align:center}select{margin-left:8px}</style></head><body>
+<header><h1>X32 · Carta de control CUSUM tabular (ES / EN)</h1><button onclick="calc()">Calcular / Calculate</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data (σ and difference are invented). Calculated in this page, nothing is sent anywhere. σ must come from your own earlier data; if it is a guess, the result is a guess.</div>
+<main>
+<div class="card"><h2>Entradas / Inputs</h2><div class="row">
+<label>Objetivo T / target<input id="T" type="number" value="10" step="any" oninput="calc()"></label>
+<label>Holgura K (unidades de la medida) / slack<input id="K" type="number" value="0.15" step="any" oninput="calc()"></label>
+<label>Umbral H (unidades) / threshold<input id="H" type="number" value="0.9" step="any" oninput="calc()"></label></div>
+<p class="src">Una observación (o media de subgrupo) por línea, en orden. / One value per line, in order.</p>
+<textarea id="dt" rows="9" style="width:100%;font:12px monospace" oninput="calc()">10.1
+9.9
+10.2
+10.0
+10.3
+10.4
+10.5
+10.6
+10.5
+10.7
+10.6
+10.8</textarea></div>
+<div class="card"><h2>Resultado / Result</h2><div class="kpis" id="kp"></div>
+<p class="src">Método (Wikipedia "CUSUM", leída 2 oct 2026): C⁺<sub>i</sub> = máx[0, x<sub>i</sub> - (T + K) + C⁺<sub>i-1</sub>] y C⁻<sub>i</sub> = máx[0, (T - K) - x<sub>i</sub> + C⁻<sub>i-1</sub>], con C₀ = 0; hay señal cuando C⁺ o C⁻ supera el umbral H. K y H los eliges tú: una regla práctica es K = la mitad del desplazamiento que quieres detectar y H de 4 a 5, ambos en unidades de σ (NIST e-Handbook 6.3.1.3, leída 3 oct 2026, que la atribuye a Montgomery 1995); esta página no calcula K ni H por ti, y con tus datos H puede salir distinto (el ejemplo de NIST da H = 6,6). «Último punto con C = 0» antes de la señal es una pista mía de dónde pudo empezar el cambio, no una estimación con garantía. / Tabular CUSUM, thresholds are your choice. Rule of thumb (NIST 6.3.1.3, read 3 Oct 2026, citing Montgomery 1995): K = half the shift to detect, H about 4 to 5, in sigma units.</p></div>
+<div class="card"><h2>Carta / Chart</h2><svg id="ch" width="860" height="300" font-size="11"></svg></div>
+<div class="note">Límites / Limits: CUSUM detecta bien desplazamientos pequeños y sostenidos de la media; no dice por qué cambió; K y H cambian el equilibrio entre detectar rápido y las falsas alarmas (no se calcula aquí el ARL, ver X25 para el caso Shewhart); tras una señal real hay que investigar y reiniciar C a 0. / Detects small sustained shifts; ARL not computed.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  const isn = (x) => typeof x === 'number' && isFinite(x);
+  function parse(t) { return String(t).split(/\n/).map((l) => l.trim()).filter((l) => l.length).map((l) => parseFloat(l.replace(',', '.'))); }
+  function cusum(x, T, K, H) {
+    const o = { valid: false };
+    if (!x.length || x.some((v) => !isn(v)) || !isn(T) || !isn(K) || K < 0 || !isn(H) || H <= 0) return o;
+    let cp = 0, cm = 0; o.valid = true; o.pts = x.map((v) => { cp = Math.max(0, v - (T + K) + cp); cm = Math.max(0, (T - K) - v + cm); return { x: v, cp, cm, up: cp > H, dn: cm > H }; });
+    const idx = (k) => { const i = o.pts.findIndex((p) => p[k]); return i < 0 ? null : i + 1; };
+    o.firstUp = idx('up'); o.firstDn = idx('dn');
+    const lastZero = (f, key) => { if (f === null) return null; let z = 0; for (let i = 0; i < f; i++) if (o.pts[i][key] === 0) z = i + 1; return z; };
+    o.zeroUp = lastZero(o.firstUp, 'cp'); o.zeroDn = lastZero(o.firstDn, 'cm'); return o;
+  }
+  return { parse, cusum };
+})();
+/*ENDCALC*/
+const $ = (i) => document.getElementById(i);
+function calc() {
+  const g = (k) => parseFloat($(k).value), T = g('T'), H = g('H'), r = CALC.cusum(CALC.parse($('dt').value), T, g('K'), H);
+  const msg = (f, z, w) => f === null ? '' : '<div class="kpi flag"><b>subgrupo ' + f + '</b>señal ' + w + ' (último punto con C = 0: ' + z + ')</div>';
+  $('kp').innerHTML = !r.valid ? '<div class="kpi flag">Entradas no válidas</div>' : '<div class="kpi"><b>' + r.pts.length + '</b>observaciones</div>' + (r.firstUp === null && r.firstDn === null ? '<div class="kpi ok"><b>sin señal</b></div>' : msg(r.firstUp, r.zeroUp, 'al alza (C⁺)') + msg(r.firstDn, r.zeroDn, 'a la baja (C⁻)'));
+  let o = '<rect width="860" height="300" fill="#fff"/>';
+  if (r.valid) {
+    const W = 760, H2 = 220, X0 = 60, Y0 = 20, N = r.pts.length, hi = Math.max(H * 1.2, Math.max.apply(null, r.pts.map((p) => Math.max(p.cp, p.cm)))) * 1.05;
+    const px = (i) => X0 + (N === 1 ? W / 2 : i / (N - 1) * W), py = (v) => Y0 + H2 - v / hi * H2, pl = (k, c) => '<polyline fill="none" stroke="' + c + '" stroke-width="2" points="' + r.pts.map((p, i) => px(i).toFixed(1) + ',' + py(p[k]).toFixed(1)).join(' ') + '"/>';
+    o += '<line x1="' + X0 + '" y1="' + (Y0 + H2) + '" x2="' + (X0 + W) + '" y2="' + (Y0 + H2) + '" stroke="#999"/><line x1="' + X0 + '" y1="' + Y0 + '" x2="' + X0 + '" y2="' + (Y0 + H2) + '" stroke="#999"/><line x1="' + X0 + '" y1="' + py(H).toFixed(1) + '" x2="' + (X0 + W) + '" y2="' + py(H).toFixed(1) + '" stroke="#8a1f11" stroke-dasharray="5"/>' + pl('cp', '#c98a00') + pl('cm', '#00857c');
+    r.pts.forEach((p, i) => { if (p.up) o += '<circle cx="' + px(i).toFixed(1) + '" cy="' + py(p.cp).toFixed(1) + '" r="4" fill="#c0392b"/>'; if (p.dn) o += '<circle cx="' + px(i).toFixed(1) + '" cy="' + py(p.cm).toFixed(1) + '" r="4" fill="#c0392b"/>'; });
+    o += '<text x="4" y="' + (Y0 + 8) + '">' + hi.toFixed(2) + '</text><text x="4" y="' + (Y0 + H2) + '">0</text><text x="' + (X0 + 8) + '" y="' + (Y0 + 12) + '" fill="#c98a00">naranja: C⁺ (alza)</text><text x="' + (X0 + 8) + '" y="' + (Y0 + 26) + '" fill="#00857c">verde: C⁻ (baja)</text><text x="' + (X0 + W - 150) + '" y="' + (py(H) - 4).toFixed(1) + '" fill="#8a1f11">umbral H</text><text x="' + X0 + '" y="' + (Y0 + H2 + 18) + '">obs. 1</text><text x="' + (X0 + W - 50) + '" y="' + (Y0 + H2 + 18) + '">obs. ' + N + '</text><text x="' + X0 + '" y="' + (Y0 + H2 + 40) + '">Puntos rojos = por encima del umbral.</text>';
+  }
+  $('ch').innerHTML = o;
+}
+calc();
+</script></body></html>

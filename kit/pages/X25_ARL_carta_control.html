@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X25 · Longitud media de racha ARL de una carta de control</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td:first-child input{min-width:170px}td input{width:100%;font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px}td.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+@media print{header button{display:none}body{background:#fff}}
+td:first-child input{min-width:80px}.row{display:flex;gap:14px;flex-wrap:wrap}.row label{display:flex;flex-direction:column;font-size:11px;color:#5c6b80}.row input{font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px;width:130px}select{font:inherit}td input[type=date]{min-width:125px}
+.m td{text-align:center;padding:6px;border:1px solid #fff;font-weight:600}.m th{text-align:center}select{margin-left:8px}</style></head><body>
+<header><h1>X25 · ARL de una carta de control de medias (ES / EN)</h1><button onclick="calc()">Calcular / Calculate</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data (σ and difference are invented). Calculated in this page, nothing is sent anywhere. σ must come from your own earlier data; if it is a guess, the result is a guess.</div>
+<main>
+<div class="card"><h2>Entradas / Inputs</h2><div class="row">
+<label>Límites a ± k σ / limits at k sigma<input id="k" type="number" value="3" step="any" oninput="calc()"></label>
+<label>Desplazamiento de la media δ (en σ) / shift in sigma<input id="d" type="number" value="1" step="any" oninput="calc()"></label>
+<label>Tamaño de subgrupo n / subgroup size<input id="n" type="number" value="4" step="1" oninput="calc()"></label></div></div>
+<div class="card"><h2>Resultado / Result</h2><div class="kpis" id="kp"></div>
+<p class="src">Método: carta de medias con límites en ±kσ/√n y un único criterio (un punto fuera de límites). Probabilidad de señal en cada subgrupo p = 1 - [Φ(k - δ√n) - Φ(-k - δ√n)]; la longitud de racha hasta la primera señal es geométrica, con media ARL = 1/p (Wikipedia "Geometric distribution" y "Control chart", leídas 2 oct 2026; la fórmula de p es la derivación normal estándar, no una cita literal). Φ por Abramowitz-Stegun 7.1.26 (error ~1,5·10⁻⁷). Con δ = 0 es la falsa alarma: ARL0 ≈ 370 para k = 3. / Shewhart X-bar chart, single rule, ARL = 1/p.</p></div>
+<div class="card"><h2>ARL según desplazamiento / ARL vs shift (n = 1, 4, 9)</h2><svg id="ch" width="860" height="300" font-size="11"></svg></div>
+<div class="note">Límites / Limits: solo la regla de un punto fuera (sin reglas de rachas, CUSUM ni EWMA); datos normales, independientes y σ conocida; el ARL es una media (la racha real varía mucho, la desviación de una geométrica es casi igual a su media); σ y la media de referencia se suponen bien estimadas. / One-point rule only, normal i.i.d. data, known sigma.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  const isn = (x) => typeof x === 'number' && isFinite(x);
+  function Phi(x) { const a = Math.abs(x) / Math.SQRT2, t = 1 / (1 + 0.3275911 * a), y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-a * a); return x >= 0 ? 0.5 * (1 + y) : 0.5 * (1 - y); }
+  function psig(k, d, n) { if (!isn(k) || k <= 0 || !isn(d) || !isn(n) || n < 1 || Math.floor(n) !== n) return null; const s = d * Math.sqrt(n); return 1 - (Phi(k - s) - Phi(-k - s)); }
+  function arl(k, d, n) { const p = psig(k, d, n); return p === null || p <= 0 ? null : 1 / p; }
+  return { Phi, psig, arl };
+})();
+/*ENDCALC*/
+const $ = (i) => document.getElementById(i);
+function calc() {
+  const k = parseFloat($('k').value), d = parseFloat($('d').value), n = parseFloat($('n').value);
+  const a0 = CALC.arl(k, 0, 1), a = CALC.arl(k, d, n);
+  $('kp').innerHTML = a === null ? '<div class="kpi flag">Entradas no válidas</div>' : '<div class="kpi"><b>' + a0.toFixed(1) + '</b>ARL en control (falsa alarma)</div><div class="kpi"><b>' + a.toFixed(2) + '</b>ARL con δ = ' + d + ' σ, n = ' + n + '</div><div class="kpi"><b>' + (CALC.psig(k, d, n) * 100).toFixed(1) + ' %</b>prob. de señal por subgrupo</div>';
+  let o = '<rect width="860" height="300" fill="#fff"/>';
+  if (a !== null) {
+    const W = 760, H = 220, X0 = 60, Y0 = 20, ns = [1, 4, 9], cols = ['#00857c', '#c98a00', '#8a1f11'], ds = []; for (let i = 0; i <= 40; i++) ds.push(i * 0.05);
+    const ly = (v) => Math.log10(v), ymax = ly(a0 * 1.05), px = (x) => X0 + x / 2 * W, py = (v) => Y0 + H - Math.max(0, ly(v)) / ymax * H;
+    o += '<line x1="' + X0 + '" y1="' + (Y0 + H) + '" x2="' + (X0 + W) + '" y2="' + (Y0 + H) + '" stroke="#999"/><line x1="' + X0 + '" y1="' + Y0 + '" x2="' + X0 + '" y2="' + (Y0 + H) + '" stroke="#999"/>';
+    ns.forEach((nn, j) => { o += '<polyline fill="none" stroke="' + cols[j] + '" stroke-width="2" points="' + ds.map((x) => px(x).toFixed(1) + ',' + py(CALC.arl(k, x, nn)).toFixed(1)).join(' ') + '"/><text x="' + (X0 + W - 70) + '" y="' + (Y0 + 14 + 14 * j) + '" fill="' + cols[j] + '">n = ' + nn + '</text>'; });
+    o += '<circle cx="' + px(Math.min(2, Math.abs(d))).toFixed(1) + '" cy="' + py(a).toFixed(1) + '" r="5" fill="#14213d"/>';
+    [1, 10, 100].forEach((v) => { if (v <= a0) o += '<text x="30" y="' + (py(v) + 4).toFixed(1) + '">' + v + '</text>'; });
+    o += '<text x="' + X0 + '" y="' + (Y0 + H + 18) + '">δ = 0</text><text x="' + (X0 + W - 40) + '" y="' + (Y0 + H + 18) + '">δ = 2 σ</text><text x="' + X0 + '" y="' + (Y0 + H + 40) + '">Escala vertical logarítmica / log scale. Punto = tu caso (si δ > 2 se dibuja en 2).</text>';
+  }
+  $('ch').innerHTML = o;
+}
+calc();
+</script></body></html>

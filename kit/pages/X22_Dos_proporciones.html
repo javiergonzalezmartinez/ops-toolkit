@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X22 · Comparar dos proporciones</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td:first-child input{min-width:170px}td input{width:100%;font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px}td.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+@media print{header button{display:none}body{background:#fff}}
+td:first-child input{min-width:80px}.row{display:flex;gap:14px;flex-wrap:wrap}.row label{display:flex;flex-direction:column;font-size:11px;color:#5c6b80}.row input{font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px;width:130px}select{font:inherit}td input[type=date]{min-width:125px}
+.m td{text-align:center;padding:6px;border:1px solid #fff;font-weight:600}.m th{text-align:center}select{margin-left:8px}</style></head><body>
+<header><h1>X22 · Comparar dos proporciones: antes y después (ES / EN)</h1><button onclick="loadEx()">Cargar ejemplo / Load example</button><button onclick="addRow()">Añadir comparación / Add comparison</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data: all counts are invented. Everything is calculated in this page and nothing is sent anywhere. A small p-value says the difference is unlikely to be only sampling noise under the model; it does not say why the rates differ.</div>
+<main>
+<div class="card"><h2>Nivel de confianza / Confidence level</h2><div class="row"><label>Confianza para el intervalo de la diferencia / Confidence<select id="lvl" onchange="calc()"><option value="90">90 %</option><option value="95" selected>95 %</option><option value="99">99 %</option></select></label></div></div>
+<div class="card"><h2>Comparaciones / Comparisons</h2>
+<table id="t"><thead><tr><th>Comparación / Comparison</th><th>Defectuosas A x<sub>1</sub></th><th>Muestra A n<sub>1</sub></th><th>Defectuosas B x<sub>2</sub></th><th>Muestra B n<sub>2</sub></th><th>p<sub>A</sub></th><th>p<sub>B</sub></th><th>Diferencia B-A (intervalo)</th><th>z (agrupado)</th><th>p-valor z (2 colas)</th><th>p-valor exacto de Fisher</th><th>Aviso / Flag</th></tr></thead><tbody></tbody></table>
+<p class="src">Método: prueba z de dos proporciones (Wikipedia "Two-proportion Z-test", leída 2 oct 2026: se contrasta que ambas poblaciones tienen la misma proporción, con la proporción agrupada p = (x1+x2)/(n1+n2)) y prueba exacta de Fisher (Wikipedia "Fisher's exact test": con los márgenes fijos, a sigue una hipergeométrica). z = (pB - pA) / raíz(p(1-p)(1/n1 + 1/n2)); p-valor de 2 colas = 2(1-Φ(|z|)) con Φ por Abramowitz-Stegun 7.1.26 (error unos 1,5·10⁻⁷). Fisher de 2 colas: suma de las probabilidades hipergeométricas de las tablas con probabilidad menor o igual que la observada (con una tolerancia relativa de 1e-7). Intervalo de la diferencia: (pB - pA) ± z·raíz(pA(1-pA)/n1 + pB(1-pB)/n2), sin agrupar. / Pooled two-proportion z-test, Fisher exact test, unpooled Wald interval for the difference.</p></div>
+<div class="card"><h2>Resumen / Summary</h2><div class="kpis" id="k"></div></div>
+<div class="card"><h2>Proporciones con su intervalo / Proportions</h2><svg id="ch" width="860" height="300" font-size="11"></svg></div>
+<div class="note">Límites / Limits: muestras independientes y aleatorias; z es una aproximación (aviso cuando algún recuento esperado es menor que 5); no corrige comparaciones múltiples (si miras muchas, alguna saldrá significativa por azar) ni cambios de proceso entre A y B distintos al que quieres medir. / Independent samples; no multiple-comparison correction.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  const ZC = { 90: 1.6448536269514722, 95: 1.959963984540054, 99: 2.5758293035489004 };
+  const isn = (x) => typeof x === 'number' && isFinite(x);
+  function Phi(x) { const a = Math.abs(x) / Math.SQRT2, t = 1 / (1 + 0.3275911 * a), y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-a * a); return x >= 0 ? 0.5 * (1 + y) : 0.5 * (1 - y); }
+  function lchoose(n, k) { let s = 0; for (let i = 1; i <= k; i++) s += Math.log((n - k + i) / i); return s; }
+  function fisher(a, b, c, d) {
+    const r1 = a + b, r2 = c + d, c1 = a + c, n = r1 + r2, lo = Math.max(0, c1 - r2), hi = Math.min(r1, c1), lp = (k) => lchoose(r1, k) + lchoose(r2, c1 - k) - lchoose(n, c1), p0 = lp(a);
+    let s = 0; for (let k = lo; k <= hi; k++) { const v = lp(k); if (v <= p0 + 1e-7) s += Math.exp(v); } return Math.min(1, s);
+  }
+  function item(c, conf) {
+    const o = { valid: false, pA: null, pB: null, diff: null, ci: null, z: null, pz: null, pf: null, flag: '' };
+    const ok = (x, n) => isn(x) && isn(n) && n >= 1 && n <= 100000 && Math.floor(n) === n && x >= 0 && x <= n && Math.floor(x) === x;
+    if (!ok(c.x1, c.n1) || !ok(c.x2, c.n2) || !ZC[conf]) return o;
+    o.valid = true; o.pA = c.x1 / c.n1; o.pB = c.x2 / c.n2; o.diff = o.pB - o.pA;
+    const se = Math.sqrt(o.pA * (1 - o.pA) / c.n1 + o.pB * (1 - o.pB) / c.n2), d = ZC[conf] * se; o.ci = [o.diff - d, o.diff + d];
+    const p = (c.x1 + c.x2) / (c.n1 + c.n2), sp = Math.sqrt(p * (1 - p) * (1 / c.n1 + 1 / c.n2));
+    if (sp > 0) { o.z = o.diff / sp; o.pz = 2 * (1 - Phi(Math.abs(o.z))); } else { o.flag = 'sin variación: z no definido'; }
+    o.pf = fisher(c.x1, c.n1 - c.x1, c.x2, c.n2 - c.x2);
+    const exp = [p * c.n1, (1 - p) * c.n1, p * c.n2, (1 - p) * c.n2];
+    if (!o.flag && Math.min.apply(null, exp) < 5) o.flag = 'recuento esperado < 5: usar Fisher';
+    return o;
+  }
+  function summary(cs, conf) { const R = cs.map((c) => Object.assign({ c: c }, item(c, conf))), V = R.filter((x) => x.valid); return { rows: R, invalid: R.length - V.length, sig: V.filter((x) => x.pf < 0.05).length, weak: V.filter((x) => x.flag).length, smallest: V.slice().sort((a, b) => a.pf - b.pf || (a.c.name < b.c.name ? -1 : 1))[0] }; }
+  return { ZC: ZC, Phi: Phi, fisher: fisher, item: item, summary: summary };
+})();
+/*ENDCALC*/
+const EX = [['Cambio de proveedor (ficticio)', 18, 400, 9, 380], ['Nuevo procedimiento (ficticio)', 6, 60, 1, 55], ['Turno noche frente a día (ficticio)', 30, 1000, 36, 1000], ['Sin cambio real (ficticio)', 12, 300, 13, 310]];
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+function addRow(v) { v = v || ['Nueva comparación', 10, 200, 5, 200]; const tr = document.createElement('tr');
+  v.forEach((x, i) => { const td = document.createElement('td'), e = document.createElement('input'); if (i > 0) { e.type = 'number'; e.min = 0; e.step = 1; } e.value = x; e.oninput = calc; td.appendChild(e); tr.appendChild(td); });
+  for (let i = 0; i < 7; i++) { const td = document.createElement('td'); td.className = 'r'; tr.appendChild(td); } document.querySelector('#t tbody').appendChild(tr); calc(); }
+function loadEx() { document.querySelector('#t tbody').innerHTML = ''; EX.forEach(addRow); }
+const pc = (x) => (100 * x).toFixed(2) + ' %', pv = (x) => x < 0.0001 ? '< 0,0001' : x.toFixed(4).replace('.', ',');
+function calc() {
+  const conf = +document.getElementById('lvl').value, trs = Array.from(document.querySelectorAll('#t tbody tr'));
+  const cs = trs.map((tr) => { const c = tr.children, n = (i) => c[i].firstChild.value === '' ? NaN : +c[i].firstChild.value; return { name: c[0].firstChild.value, x1: n(1), n1: n(2), x2: n(3), n2: n(4) }; });
+  const S = CALC.summary(cs, conf);
+  S.rows.forEach((x, i) => { const t = trs[i].children; t[5].textContent = x.valid ? pc(x.pA) : 'inválido'; t[6].textContent = x.valid ? pc(x.pB) : ''; t[7].textContent = x.valid ? pc(x.diff) + ' (' + pc(x.ci[0]) + ' a ' + pc(x.ci[1]) + ')' : ''; t[8].textContent = x.valid && x.z !== null ? x.z.toFixed(2).replace('.', ',') : ''; t[9].textContent = x.valid && x.pz !== null ? pv(x.pz) : ''; t[10].textContent = x.valid ? pv(x.pf) : ''; t[11].textContent = x.flag; t[11].className = 'r flag'; });
+  document.getElementById('k').innerHTML = [['Comparaciones', cs.length], ['Fisher con p < 0,05', S.sig], ['Con aviso', S.weak], ['Menor p-valor (Fisher)', S.smallest ? S.smallest.c.name : 'n/d'], ['Inválidas', S.invalid]].map((a) => '<div class="kpi">' + a[0] + '<b>' + esc(a[1]) + '</b></div>').join('');
+  const V = S.rows.filter((x) => x.valid), svg = document.getElementById('ch'); if (!V.length) { svg.innerHTML = ''; return; }
+  const W = 860, H = 300, L = 230, B = 30, T = 10, R = 20, z = CALC.ZC[conf], wil = (x, n) => { const p = x / n, z2 = z * z, den = 1 + z2 / n, c = p + z2 / (2 * n), d = z * Math.sqrt(p * (1 - p) / n + z2 / (4 * n * n)); return [Math.max(0, (c - d) / den), Math.min(1, (c + d) / den)]; };
+  const iv = V.map((x) => [wil(x.c.x1, x.c.n1), wil(x.c.x2, x.c.n2)]), mx = Math.min(1, Math.max.apply(null, iv.map((a) => Math.max(a[0][1], a[1][1]))) * 1.1 + 0.005), X = (p) => L + p / mx * (W - L - R), rh = (H - T - B) / V.length;
+  let s = ''; for (let i = 0; i <= 5; i++) { const p = mx * i / 5; s += '<line x1="' + X(p) + '" x2="' + X(p) + '" y1="' + T + '" y2="' + (H - B) + '" stroke="#dde3ea"/><text x="' + X(p) + '" y="' + (H - B + 16) + '" text-anchor="middle">' + (100 * p).toFixed(1) + ' %</text>'; }
+  V.forEach((x, i) => { const y = T + rh * i + rh / 2; s += '<text x="' + (L - 6) + '" y="' + (y + 4) + '" text-anchor="end">' + esc(x.c.name) + '</text>'; [[iv[i][0], x.pA, '#c98a00', -7], [iv[i][1], x.pB, '#00857c', 7]].forEach((a) => { s += '<line x1="' + X(a[0][0]) + '" x2="' + X(a[0][1]) + '" y1="' + (y + a[3]) + '" y2="' + (y + a[3]) + '" stroke="' + a[2] + '" stroke-width="4"/><circle cx="' + X(a[1]) + '" cy="' + (y + a[3]) + '" r="3.5" fill="#14213d"/>'; }); });
+  s += '<text x="' + (W - R) + '" y="' + (T + 10) + '" text-anchor="end">ámbar: A · verde: B · punto: observado · barra: intervalo de Wilson</text>';
+  svg.innerHTML = s;
+}
+loadEx();
+</script></body></html>

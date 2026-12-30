@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'">
+<title>B10 · Criticidad</title>
+<style>
+:root{--ink:#0b1226;--teal:#00857c;--blue:#005b96;--bg:#f4f7fa;--input:#fff6d6;--line:#dde3ea;--bad:#d64545;--ok:#2e9e5b;--warn:#e0a100}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--ink);background:#fff}
+header{border-bottom:4px solid var(--teal)}
+header{background:var(--ink);color:#fff;padding:14px 20px}header h1{margin:0;font-size:20px}header p{margin:6px 0 0;max-width:980px;color:#cfd8e3}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:10px 20px;background:var(--bg);border-bottom:1px solid var(--line)}
+button,select{font:inherit;padding:5px 10px;border:1px solid var(--blue);background:#fff;color:var(--blue);border-radius:4px;cursor:pointer}button:hover{background:#eaf3fa}
+.notice{margin:12px 20px;padding:8px 12px;border-left:4px solid #c98a00;background:#fff6d6}
+main{padding:0 20px 30px}h2{font-size:16px;margin:22px 0 8px;color:var(--blue)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.card{background:#fafcfe;border:1px solid var(--line);border-top:3px solid var(--teal);border-radius:10px;padding:10px 12px}.card small{display:block;color:#4a5668;font-size:12px}.card b{font-size:22px}
+.params{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}.params label{display:flex;flex-direction:column;font-size:12px;color:#4a5668}
+input,select.cell{font:inherit}input{padding:4px 6px;border:1px solid var(--line);background:var(--input);border-radius:3px;width:100%}
+.tw{overflow-x:auto;border:1px solid var(--line);border-radius:10px}table{border-collapse:collapse;width:100%;min-width:640px}
+th{background:var(--ink);color:#fff;font-weight:600;text-align:left;padding:6px 8px;font-size:12px;white-space:nowrap}td{padding:3px 6px;border-top:1px solid var(--line);white-space:nowrap}
+td.calc{background:var(--bg);text-align:right}td.txt{text-align:left}td input{min-width:70px}tr.tot td{font-weight:700;background:#eef2f6}
+td.neg{color:var(--bad)}td.flag-R{background:#fde0dd;font-weight:700;box-shadow:inset 4px 0 var(--bad)}td.flag-C{background:#fff1c9;box-shadow:inset 4px 0 var(--warn)}
+svg{max-width:100%;height:auto;border:1px solid var(--line);border-radius:10px;background:#fff}svg text{font:11px system-ui,sans-serif;fill:#223}
+.charts svg{max-height:420px}.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:14px}footer{padding:14px 20px;color:#4a5668;font-size:12px;border-top:1px solid var(--line)}
+@media print{h2,h3,h4{break-after:avoid}.charts>div{break-inside:avoid}.pv{display:block;white-space:normal;overflow-wrap:break-word;word-break:normal;font-size:9px}td{min-width:5.5ch}@page{size:A4 landscape;margin:10mm}body{background:#fff}.tw{overflow:visible;border:0}table{min-width:0;font-size:10px}tr,.card,.kpi{break-inside:avoid}th,td{white-space:normal;padding:2px 3px}td input,td select,td textarea,input.wide{width:100%!important;min-width:0!important;max-width:100%!important}svg,canvas{max-width:100%;height:auto}.bar,button{display:none}header{background:#fff;color:#000}header p{color:#333}}
+
+input.wide{min-width:170px}
+td.z-hi{background:#f9c9c3}td.z-med{background:#ffe9a8}td.z-lo{background:#d9efdb}td.zn{font-weight:700}
+
+</style></head><body><div id="app"></div>
+<script>
+/* Shared numeric helpers (no dependencies). Mirror Excel semantics where the workbook relies on them. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.HPCore = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+  // Blank/non-numeric cell -> 0, as Excel does in arithmetic.
+  const n = (x) => (x === null || x === undefined || x === '' || Number.isNaN(Number(x)) ? 0 : Number(x));
+  // IFERROR(a/b,0)
+  const div = (a, b) => { const r = n(a) / n(b); return Number.isFinite(r) ? r : 0; };
+  const sum = (a) => a.reduce((s, x) => s + n(x), 0);
+  const max = (a) => Math.max(...a.map(n));
+  const min = (a) => Math.min(...a.map(n));
+  // INDEX(labels, MATCH(MAX(values), values, 0)): first match wins
+  const argmax = (a) => { const m = max(a); return a.findIndex((x) => n(x) === m); };
+  const argmin = (a) => { const m = min(a); return a.findIndex((x) => n(x) === m); };
+  const sumproduct = (...arrs) => arrs[0].reduce((s, _, i) => s + arrs.reduce((p, a) => p * n(a[i]), 1), 0);
+  // Excel NPV(rate, v1..vn): first value discounted one period
+  const npv = (rate, vals) => vals.reduce((s, v, i) => s + n(v) / Math.pow(1 + rate, i + 1), 0);
+  // Excel IRR: returns null when no sign change / no convergence (Excel gives #NUM!)
+  const irr = (flows) => {
+    const f = flows.map(n);
+    if (!(f.some((x) => x > 0) && f.some((x) => x < 0))) return null;
+    const v = (r) => f.reduce((s, x, i) => s + x / Math.pow(1 + r, i), 0);
+    let lo = -0.99, hi = 10, flo = v(lo), fhi = v(hi);
+    if (flo * fhi > 0) return null;
+    for (let i = 0; i < 300; i++) {
+      const mid = (lo + hi) / 2, fm = v(mid);
+      if (Math.abs(fm) < 1e-9) return mid;
+      if (flo * fm < 0) { hi = mid; fhi = fm; } else { lo = mid; flo = fm; }
+    }
+    return (lo + hi) / 2;
+  };
+  return { n, div, sum, max, min, argmax, argmin, sumproduct, npv, irr };
+});
+
+;
+/* B10 asset criticality, RCM and maintenance strategy (weighted score, class, strategy, MTBF/MTTR). Source: sheet (toolkit v2.1 / v2.1.1, model sheets identical). */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('../core.js'));
+  else (root.HPModels = root.HPModels || {}).B10 = factory(root.HPCore);
+})(typeof self !== 'undefined' ? self : this, function (C) {
+  'use strict';
+  const defaults = {"scalars": {"wq": 0.2, "wp": 0.25, "wc": 0.1, "wg": 0.15, "wn": 0.1, "tc": 4.2, "th": 3.5, "tm": 2.7, "ws": 0.2}, "tables": {"assets": [{"id": "A-001", "name": "Línea principal de compresión", "area": "Compresión", "s": 4, "q": 5, "p": 5, "c": 4, "g": 4, "red": 2, "mtbf": 420, "mttr": 3.5}, {"id": "A-002", "name": "Bombo de recubrimiento 1", "area": "Recubrimiento", "s": 3, "q": 4, "p": 4, "c": 3, "g": 3, "red": 3, "mtbf": 610, "mttr": 2}, {"id": "A-003", "name": "Línea de acondicionamiento primario", "area": "Acondicionamiento", "s": 3, "q": 4, "p": 5, "c": 4, "g": 4, "red": 2, "mtbf": 180, "mttr": 1.5}, {"id": "A-004", "name": "UTA de sala limpia (HVAC)", "area": "Servicios", "s": 5, "q": 5, "p": 4, "c": 3, "g": 5, "red": 2, "mtbf": 1500, "mttr": 6}, {"id": "A-005", "name": "Lazo de agua purificada", "area": "Servicios", "s": 5, "q": 5, "p": 5, "c": 4, "g": 5, "red": 1, "mtbf": 2200, "mttr": 8}, {"id": "A-006", "name": "Cabina de pesada", "area": "Dispensación", "s": 4, "q": 5, "p": 4, "c": 3, "g": 5, "red": 2, "mtbf": 900, "mttr": 2}, {"id": "A-007", "name": "Mezcladora", "area": "Granulación", "s": 3, "q": 4, "p": 4, "c": 4, "g": 3, "red": 3, "mtbf": 700, "mttr": 3}, {"id": "A-008", "name": "Prensa de comprimidos 2", "area": "Compresión", "s": 4, "q": 4, "p": 5, "c": 5, "g": 3, "red": 2, "mtbf": 350, "mttr": 4}, {"id": "A-009", "name": "Autoclave", "area": "Estéril / soporte", "s": 5, "q": 5, "p": 4, "c": 4, "g": 5, "red": 2, "mtbf": 1100, "mttr": 5}, {"id": "A-010", "name": "Estuchadora", "area": "Acondicionamiento", "s": 2, "q": 3, "p": 4, "c": 3, "g": 2, "red": 4, "mtbf": 260, "mttr": 1}, {"id": "A-011", "name": "Sistema de visión de etiquetadora", "area": "Acondicionamiento", "s": 3, "q": 5, "p": 4, "c": 3, "g": 4, "red": 2, "mtbf": 480, "mttr": 1.5}, {"id": "A-012", "name": "Terminales MES de planta", "area": "Digital / MES", "s": 2, "q": 4, "p": 4, "c": 2, "g": 4, "red": 3, "mtbf": 1300, "mttr": 0.5}, {"id": "A-013", "name": "Almacén automático (AS/RS)", "area": "Logística", "s": 3, "q": 3, "p": 5, "c": 4, "g": 2, "red": 2, "mtbf": 800, "mttr": 3}, {"id": "A-014", "name": "Caldera", "area": "Servicios", "s": 4, "q": 2, "p": 4, "c": 4, "g": 3, "red": 2, "mtbf": 1900, "mttr": 6}, {"id": "A-015", "name": "Enfriadora", "area": "Servicios", "s": 4, "q": 4, "p": 4, "c": 4, "g": 4, "red": 2, "mtbf": 1400, "mttr": 4.5}, {"id": "A-016", "name": "Interfaz LIMS", "area": "Sistemas de calidad", "s": 2, "q": 5, "p": 3, "c": 2, "g": 5, "red": 3, "mtbf": 2500, "mttr": 1}, {"id": "A-017", "name": "Recuperación de disolventes", "area": "Proceso", "s": 5, "q": 3, "p": 3, "c": 4, "g": 4, "red": 2, "mtbf": 950, "mttr": 5}, {"id": "A-018", "name": "Skid CIP", "area": "Proceso", "s": 4, "q": 5, "p": 4, "c": 4, "g": 5, "red": 2, "mtbf": 780, "mttr": 2.5}, {"id": "A-019", "name": "Detector de metales", "area": "Acondicionamiento", "s": 4, "q": 5, "p": 4, "c": 2, "g": 5, "red": 2, "mtbf": 1600, "mttr": 1}, {"id": "A-020", "name": "Flota de carretillas", "area": "Logística", "s": 3, "q": 2, "p": 3, "c": 3, "g": 1, "red": 4, "mtbf": 300, "mttr": 2}, {"id": "A-021", "name": "Aspiración de polvo", "area": "Compresión", "s": 5, "q": 4, "p": 4, "c": 3, "g": 4, "red": 2, "mtbf": 650, "mttr": 2.5}, {"id": "A-022", "name": "Servidor historian", "area": "Datos OT", "s": 2, "q": 3, "p": 4, "c": 2, "g": 3, "red": 3, "mtbf": 3000, "mttr": 2}, {"id": "A-023", "name": "Báscula de pesada de lote", "area": "Dispensación", "s": 4, "q": 5, "p": 4, "c": 2, "g": 5, "red": 2, "mtbf": 2100, "mttr": 0.5}, {"id": "A-024", "name": "Granulador", "area": "Granulación", "s": 4, "q": 4, "p": 4, "c": 5, "g": 3, "red": 3, "mtbf": 520, "mttr": 4}, {"id": "A-025", "name": "Balanza IPC de línea", "area": "Calidad", "s": 3, "q": 5, "p": 3, "c": 2, "g": 5, "red": 3, "mtbf": 1800, "mttr": 0.5}], "classes": [{"cls": "Crítico", "strat": "Rediseño RCM"}, {"cls": "Alto", "strat": "Predictivo"}, {"cls": "Medio", "strat": "Preventivo"}, {"cls": "Bajo", "strat": "Correctivo (RTF)"}]}};
+  const T = (es, en) => ({ es, en });
+  const sc = (key, es, en, fmt) => ({ key, label: T(es, en), type: 'num', fmt: fmt || 'int' });
+  const t = (key, es, en) => ({ key, label: T(es, en), type: 'text' });
+  const has = (x) => x !== null && x !== undefined && x !== '';
+  const r2 = (x) => Math.sign(x) * Math.round(Math.abs(Number(x.toPrecision(15))) * 100 + 1e-7) / 100;   // ROUND(x,2): half away from zero
+  const avgOf = (a) => { const q = a.filter((x) => has(x) && typeof x !== 'string' || (typeof x === 'string' && x !== '' && !Number.isNaN(Number(x)))).map(Number); return q.length ? C.sum(q) / q.length : null; };
+
+  function compute(st) {
+    const s = st.scalars, R = st.tables.assets, K = st.tables.classes, n = C.n;
+    const note = R.map((r) => r2(n(r.s) * n(s.ws) + n(r.q) * n(s.wq) + n(r.p) * n(s.wp) + n(r.c) * n(s.wc) + n(r.g) * n(s.wg) + (6 - n(r.red)) * n(s.wn)));
+    const cls = note.map((x) => (x >= n(s.tc) ? 'Crítico' : x >= n(s.th) ? 'Alto' : x >= n(s.tm) ? 'Medio' : 'Bajo'));
+    const strat = cls.map((c) => (c === 'Crítico' ? 'Rediseño RCM' : c === 'Alto' ? 'Predictivo' : c === 'Medio' ? 'Preventivo' : 'Correctivo (RTF)'));
+    const focus = R.map((r) => (n(r.s) >= 5 || n(r.q) >= 5 || n(r.g) >= 5 ? 'Seguridad/calidad/regulatorio' : n(r.p) >= 5 ? 'Disponibilidad/cuello' : 'Coste/fiabilidad'));
+    const avail = R.map((r) => (n(r.mtbf) + n(r.mttr) === 0 ? '-' : n(r.mtbf) / (n(r.mtbf) + n(r.mttr))));
+    const cnt = K.map((k) => cls.filter((c) => c === k.cls).length), named = R.filter((r) => has(r.name)).length;
+    return { scalars: { crit: cls.filter((c) => c === 'Crítico').length, high: cls.filter((c) => c === 'Alto').length, top: R[C.argmax(note)].name, avg: avgOf(note),
+        rcm: strat.filter((x) => x === 'Rediseño RCM').length, pdm: strat.filter((x) => x === 'Predictivo').length, mtbf: avgOf(R.map((r) => r.mtbf)), mttr: avgOf(R.map((r) => r.mttr)),
+        av: avgOf(avail), sumW: n(s.ws) + n(s.wq) + n(s.wp) + n(s.wc) + n(s.wg) + n(s.wn) },
+      cols: { assets: { note, cls, strat, focus, avail }, classes: { count: cnt, pct: cnt.map((c) => (named === 0 ? 0 : c / named)) } } };
+  }
+  const ui = {
+    id: 'B10', sheet: 'B10_Criticidad',
+    title: T('B10 | Criticidad de activos, RCM y estrategia de mantenimiento', 'B10 | Asset criticality, RCM and maintenance strategy'),
+    intro: T('Prioriza activos por seguridad, calidad, producción, coste, regulación y redundancia (contexto ISO 55001:2024 y RCM). Incluye MTBF / MTTR. La nota es una media ponderada propia; la redundancia puntúa a la inversa (6 − valor). Los pesos deberían sumar 1. Los activos de ejemplo son ilustrativos.',
+             'Ranks assets by safety, quality, production, cost, regulation and redundancy (ISO 55001:2024 and RCM context). Includes MTBF / MTTR. The score is an own weighted average; redundancy scores inversely (6 − value). Weights should add to 1. The example assets are illustrative.'),
+    scalars: [sc('ws', 'Peso seguridad', 'Weight: safety', 'dec2'), sc('wq', 'Peso calidad', 'Weight: quality', 'dec2'), sc('wp', 'Peso producción', 'Weight: production', 'dec2'), sc('wc', 'Peso coste mant.', 'Weight: maint. cost', 'dec2'),
+      sc('wg', 'Peso regulatorio', 'Weight: regulatory', 'dec2'), sc('wn', 'Peso sin redundancia', 'Weight: no redundancy', 'dec2'), sc('tc', 'Crítico ≥', 'Critical ≥', 'dec1'), sc('th', 'Alto ≥', 'High ≥', 'dec1'), sc('tm', 'Medio ≥', 'Medium ≥', 'dec1')],
+    kpis: [{ key: 'crit', label: T('Activos críticos', 'Critical assets'), fmt: 'int' }, { key: 'high', label: T('Activos altos', 'High assets'), fmt: 'int' }, { key: 'top', label: T('Activo de mayor riesgo', 'Highest-risk asset'), fmt: 'text' },
+      { key: 'avg', label: T('Nota media', 'Average score'), fmt: 'dec2' }, { key: 'rcm', label: T('Candidatos RCM', 'RCM candidates'), fmt: 'int' }, { key: 'pdm', label: T('Candidatos PdM', 'PdM candidates'), fmt: 'int' },
+      { key: 'mtbf', label: T('MTBF medio (h)', 'Average MTBF (h)'), fmt: 'int' }, { key: 'mttr', label: T('MTTR medio (h)', 'Average MTTR (h)'), fmt: 'dec1' }, { key: 'av', label: T('Disponibilidad media', 'Average availability'), fmt: 'pct1' },
+      { key: 'sumW', label: T('Control de pesos (=1)', 'Weight check (=1)'), fmt: 'dec2' }],
+    tables: [
+      { id: 'assets', title: T('Activos', 'Assets'), columns: [
+        t('id', 'ID activo', 'Asset ID'), t('name', 'Activo / sistema', 'Asset / system'), t('area', 'Área', 'Area'), sc('s', 'Seguridad', 'Safety'), sc('q', 'Calidad', 'Quality'), sc('p', 'Producción', 'Production'),
+        sc('c', 'Coste mant.', 'Maint. cost'), sc('g', 'Regulatorio', 'Regulatory'), sc('red', 'Redundancia', 'Redundancy'), { key: 'note', label: T('Nota criticidad', 'Criticality score'), calc: true, fmt: 'dec2' },
+        { key: 'cls', label: T('Clase', 'Class'), calc: true, fmt: 'text' }, { key: 'strat', label: T('Estrategia recomendada', 'Recommended strategy'), calc: true, fmt: 'text' },
+        { key: 'focus', label: T('Foco de modo de fallo', 'Failure-mode focus'), calc: true, fmt: 'text' }, sc('mtbf', 'MTBF (h)', 'MTBF (h)'), sc('mttr', 'MTTR (h)', 'MTTR (h)', 'dec1'),
+        { key: 'avail', label: T('Disponibilidad inherente', 'Inherent availability'), calc: true, fmt: 'pct1' } ] },
+      { id: 'classes', title: T('Distribución de criticidad y política de mantenimiento', 'Criticality distribution and maintenance policy'), columns: [
+        t('cls', 'Clase', 'Class'), { key: 'count', label: T('Activos', 'Assets'), calc: true, fmt: 'int' }, { key: 'pct', label: T('% de activos', '% of assets'), calc: true, fmt: 'pct0' }, t('strat', 'Estrategia por defecto', 'Default strategy') ] },
+    ],
+    charts: [
+      { type: 'bars', title: T('Nota de criticidad por activo', 'Criticality score per asset'), table: 'assets', label: 'id', value: 'note', fmt: 'dec1',
+        refs: [{ scalar: 'tc', label: T('Crítico', 'Critical') }, { scalar: 'th', label: T('Alto', 'High') }] },
+      { type: 'bars', title: T('Activos por clase', 'Assets per class'), table: 'classes', label: 'cls', value: 'count', fmt: 'int', refs: [] },
+    ],
+  };
+
+  return { id: 'B10', defaults, compute, ui };
+});
+
+;
+/* Shared page engine: renders a model spec (model.ui) into a single page. No network access of any kind. */
+(function (root) {
+  'use strict';
+  const SVGNS = 'http://www.w3.org/2000/svg'; // XML namespace identifier, not a network address
+  const COMMON = {
+    es: { example: 'Datos de ejemplo ficticios e ilustrativos. Sustitúyelos por datos reales; los resultados con ellos no describen ninguna planta real.',
+      local: 'Los datos se procesan solo en este navegador y no se envían a ningún sitio.', reset: 'Restaurar ejemplo', exportJson: 'Exportar datos (JSON)',
+      importJson: 'Importar datos (JSON)', csv: 'Exportar tablas (CSV)', print: 'Imprimir', params: 'Supuestos', results: 'Resultados', tables: 'Tablas', charts: 'Gráficos',
+      lang: 'Idioma', derived: 'Derivado de la hoja {sheet} del kit (versión 2.1).', badFile: 'Archivo no válido', inputCell: 'Celdas amarillas: se pueden editar. Grises: calculadas.',
+      noPayback: 'Sin payback', na: 'n/d', yes: 'Sí', no: 'No', year: 'Año', cum: 'Acumulado', net: 'Neto' },
+    en: { example: 'Fictitious, illustrative example data. Replace with real data; results on it describe no real plant.',
+      local: 'Data is processed only in this browser and never sent anywhere.', reset: 'Restore example', exportJson: 'Export data (JSON)',
+      importJson: 'Import data (JSON)', csv: 'Export tables (CSV)', print: 'Print', params: 'Assumptions', results: 'Results', tables: 'Tables', charts: 'Charts',
+      lang: 'Language', derived: 'Derived from sheet {sheet} of the kit (version 2.1).', badFile: 'Invalid file', inputCell: 'Yellow cells are editable. Grey cells are calculated.',
+      noPayback: 'No payback', na: 'n/a', yes: 'Yes', no: 'No', year: 'Year', cum: 'Cumulative', net: 'Net' },
+  };
+  const VALUE = { 'Sin payback': 'noPayback', 'Sí': 'yes', 'No': 'no' };
+  const VT = { // translations of workbook enum values shown in calculated cells
+    en: { 'RESTRICCIÓN': 'CONSTRAINT', 'Casi restricción': 'Near constraint', 'En plazo': 'On track', 'En riesgo': 'At risk', 'Fuera de plazo': 'Off track', 'Sin dato': 'No data',
+      'Sin payback': 'No payback', 'Alta': 'High', 'Media': 'Medium', 'Baja': 'Low', 'Sí': 'Yes', 'Quizá': 'Maybe', 'Victoria rápida': 'Quick win', 'Apuesta estratégica': 'Strategic bet', 'Relleno': 'Filler', 'Evitar': 'Avoid',
+      'Fuerte': 'Strong', 'Parcial': 'Partial', 'No cubierta': 'Not covered', 'Capaz': 'Capable', 'Marginal': 'Marginal', 'No capaz': 'Not capable', 'No interpretable: proceso no estable': 'Not interpretable: process not stable',
+      'Estable (regla 1)': 'Stable (rule 1)', 'No estable': 'Not stable', 'Aceptable': 'Acceptable', 'Condicional': 'Conditional', 'No aceptable': 'Not acceptable', 'Lista para escalar': 'Ready to scale',
+      'Controlada': 'Controlled', 'Fragmentada': 'Fragmented', '1 - Ad hoc': '1 - Ad hoc', '2 - Repetible': '2 - Repeatable', '3 - Definido': '3 - Defined', '4 - Gestionado': '4 - Managed', '5 - Optimizado': '5 - Optimised' },
+    es: {},
+  };
+
+  const C_n = (x) => (x === null || x === undefined || x === '' || Number.isNaN(Number(x)) ? 0 : Number(x));
+  function mount(model, doc) {
+    doc = doc || document;
+    const ui = model.ui;
+    let lang = ((navigator.language || 'es').slice(0, 2)) === 'en' ? 'en' : 'es';
+    let state = JSON.parse(JSON.stringify(model.defaults));
+    const L = (x) => (x && typeof x === 'object' ? x[lang] : x);
+    const C = (k, o) => (COMMON[lang][k] || k).replace('{sheet}', (o && o.sheet) || '');
+    const el = (tag, attrs, ...kids) => {
+      const e = doc.createElement(tag);
+      for (const k in attrs || {}) { if (k === 'class') e.className = attrs[k]; else if (k.startsWith('on')) e.addEventListener(k.slice(2), attrs[k]); else e.setAttribute(k, attrs[k]); }
+      kids.flat().forEach((c) => e.append(c && c.nodeType ? c : doc.createTextNode(c == null ? '' : String(c))));
+      return e;
+    };
+
+    const nf = (o) => new Intl.NumberFormat(lang === 'en' ? 'en-GB' : 'es-ES', o);
+    const FMT = {
+      int: (v) => nf({ maximumFractionDigits: 0 }).format(v), dec1: (v) => nf({ minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(v),
+      dec2: (v) => nf({ minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v),
+      pct0: (v) => nf({ style: 'percent', maximumFractionDigits: 0 }).format(v), pct: (v) => nf({ style: 'percent', maximumFractionDigits: 1 }).format(v),
+      pct3: (v) => nf({ style: 'percent', minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(v),
+      pct1: (v) => nf({ style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(v),
+      eur: (v) => nf({ style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(v), x: (v) => nf({ minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v) + ' x',
+    };
+    function show(v, fmt) {
+      if (v === null || v === undefined || v === '') return COMMON[lang].na;
+      if (typeof v === 'string') return VT[lang][v] || v;
+      if (!Number.isFinite(v)) return COMMON[lang].na;
+      return (FMT[fmt] || FMT.dec2)(v);
+    }
+    // percent-like inputs are shown as % numbers (0-100) and stored as fractions
+    const isPct = (f) => f === 'pct' || f === 'pct0' || f === 'pct1';
+
+    let res = model.compute(state);
+    const root_ = doc.getElementById('app');
+
+    function setPath(obj, key, raw, col) {
+      if (col.type === 'text' || col.type === 'select' || col.input === 'text') { obj[key] = raw; return; }
+      if (raw.trim() === '') { obj[key] = col.blank ? null : 0; return; }
+      const num = Number(raw.replace(',', '.'));
+      if (!Number.isFinite(num)) return;
+      obj[key] = isPct(col.fmt) ? num / 100 : num;
+    }
+    function inputFor(obj, key, col, onchange) {
+      const v = obj[key];
+      if (col.type === 'select') {
+        const s = el('select', { class: 'cell' }, col.options.map((o) => el('option', { value: o }, o)));
+        s.value = v; s.addEventListener('change', () => { obj[key] = s.value; onchange(); }); return s;
+      }
+      const disp = col.type === 'text' || col.input === 'text' ? (v ?? '') : (v === null || v === undefined ? '' : isPct(col.fmt) ? +(v * 100).toFixed(6) : v);
+      const i = el('input', { class: col.type === 'text' || col.input === 'text' ? 'wide' : '', type: 'text', inputmode: col.type === 'text' || col.input === 'text' ? 'text' : 'decimal', value: String(disp) });
+      i.addEventListener('change', () => { setPath(obj, key, i.value, col); onchange(); });
+      return i;
+    }
+
+    function niceTicks(lo, hi, n) {
+      const span = hi - lo || 1, raw = span / n, p10 = Math.pow(10, Math.floor(Math.log10(raw)));
+      const step = [1, 2, 2.5, 5, 10].map((k) => k * p10).find((x) => x >= raw);
+      const out = []; for (let v = Math.ceil(lo / step - 1e-9) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(10));
+      return out;
+    }
+    const clip = (t, n) => (String(t).length > n ? String(t).slice(0, n - 1) + '…' : String(t));
+    function svgEl(tag, a) { const e = doc.createElementNS(SVGNS, tag); for (const k in a) e.setAttribute(k, a[k]); return e; }
+    function chartBars(spec, labels, values, fmt, refs, cumLine) {
+      const W = 620, H = 330, m = { l: fmt === 'eur' ? 92 : 66, r: cumLine ? 36 : 14, t: 24, b: 110 }, pw = W - m.l - m.r, ph = H - m.t - m.b;
+      const maxV = Math.max(...values, ...refs.map((r) => r.v), 0.0001) * 1.1, minV = Math.min(0, ...values);
+      const rng = maxV - minV, y = (v) => m.t + ph - ((v - minV) / rng) * ph, bw = pw / Math.max(values.length, 1);
+      const s = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': L(spec.title) });
+      niceTicks(minV, maxV, 4).forEach((gv) => { s.append(svgEl('line', { x1: m.l, x2: W - m.r, y1: y(gv), y2: y(gv), stroke: '#e3e8ee' }));
+        const t = svgEl('text', { x: m.l - 4, y: y(gv) + 3, 'text-anchor': 'end' }); t.textContent = show(gv, fmt); s.append(t); });
+      values.forEach((v, i) => {
+        const x = m.l + i * bw + bw * 0.15, h = Math.abs(y(v) - y(0));
+        s.append(svgEl('rect', { x, y: Math.min(y(v), y(0)), width: bw * 0.7, height: Math.max(h, 0.5), fill: v < 0 ? '#b3261e' : '#00857c' }));
+        const t = svgEl('text', { x: x + bw * 0.35, y: H - m.b + 12, 'text-anchor': 'end', transform: `rotate(-35 ${x + bw * 0.35} ${H - m.b + 12})` }); t.textContent = clip(labels[i], 24); s.append(t);
+      });
+      refs.forEach((r, k) => { s.append(svgEl('line', { x1: m.l, x2: W - m.r, y1: y(r.v), y2: y(r.v), stroke: k ? '#c98a00' : '#005b96', 'stroke-dasharray': '5 3', 'stroke-width': 1.5 }));
+        const t = svgEl('text', { x: W - m.r, y: y(r.v) - 3, 'text-anchor': 'end' }); t.textContent = r.label + ' ' + show(r.v, fmt); s.append(t); });
+      if (cumLine) { [0, 0.5, 1].forEach((f) => { const t = svgEl('text', { x: W - m.r + 2, y: m.t + ph - f * ph + 3, 'text-anchor': 'start', fill: '#005b96' }); t.textContent = Math.round(f * 100) + '%'; s.append(t); });
+        const pts = cumLine.map((v, i) => `${m.l + i * bw + bw / 2},${m.t + ph - v * ph}`).join(' ');
+        s.append(svgEl('polyline', { points: pts, fill: 'none', stroke: '#005b96', 'stroke-width': 2 })); }
+      return s;
+    }
+    const PALETTE = ['#00857c', '#005b96', '#c98a00', '#7a4fa3'];
+    const QUAD_COLOR = { 'Victoria rápida': '#2e7d32', 'Apuesta estratégica': '#005b96', 'Relleno': '#c98a00', 'Evitar': '#b3261e' };
+    const STATUS_COLOR = { 'En plazo': '#2e8b57', 'En riesgo': '#e0a100', 'Fuera de plazo': '#b3261e', 'Cubierta': '#2e8b57', 'Frágil': '#e0a100', 'Riesgo': '#b3261e' };
+    // Grouped bars: several series per category, optional per-category markers (targets), optional constant reference lines, optional per-bar colours.
+    function chartMulti(spec, labels, series, fmt, refs, marks, colorOf) {
+      const W = 640, H = 330, m = { l: fmt === 'eur' ? 92 : 66, r: 14, t: 34, b: 110 }, pw = W - m.l - m.r, ph = H - m.t - m.b;
+      const all = series.flatMap((x) => x.values).concat(refs.map((r) => r.v), marks ? marks.values : []);
+      const maxV = Math.max(...all, 0.0001) * 1.1, minV = Math.min(0, ...all), rng = maxV - minV || 1, y = (v) => m.t + ph - ((v - minV) / rng) * ph;
+      const gw = pw / Math.max(labels.length, 1), bw = (gw * 0.76) / series.length;
+      const s = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': L(spec.title) });
+      niceTicks(minV, maxV, 4).forEach((gv) => { s.append(svgEl('line', { x1: m.l, x2: W - m.r, y1: y(gv), y2: y(gv), stroke: '#e3e8ee' }));
+        const t = svgEl('text', { x: m.l - 4, y: y(gv) + 3, 'text-anchor': 'end' }); t.textContent = show(gv, fmt); s.append(t); });
+      series.forEach((sr, k) => sr.values.forEach((v, i) => {
+        const x = m.l + i * gw + gw * 0.12 + k * bw, h = Math.abs(y(v) - y(0));
+        const r = svgEl('rect', { x, y: Math.min(y(v), y(0)), width: bw * 0.92, height: Math.max(h, 0.5), fill: colorOf ? colorOf(i, v) : v < 0 && series.length === 1 ? '#b3261e' : PALETTE[k % PALETTE.length] });
+        const tt = svgEl('title', {}); tt.textContent = labels[i] + ' - ' + sr.name + ': ' + show(v, fmt); r.append(tt); s.append(r);
+      }));
+      labels.forEach((lb, i) => { const x = m.l + i * gw + gw / 2;
+        const t = svgEl('text', { x, y: H - m.b + 14, 'text-anchor': 'end', transform: `rotate(-35 ${x} ${H - m.b + 14})` }); t.textContent = clip(lb, 24); s.append(t); });
+      if (marks) marks.values.forEach((v, i) => { const x = m.l + i * gw;
+        s.append(svgEl('line', { x1: x + gw * 0.06, x2: x + gw * 0.94, y1: y(v), y2: y(v), stroke: '#005b96', 'stroke-width': 3 })); });
+      refs.forEach((r, k) => { s.append(svgEl('line', { x1: m.l, x2: W - m.r, y1: y(r.v), y2: y(r.v), stroke: k ? '#c98a00' : '#005b96', 'stroke-dasharray': '5 3', 'stroke-width': 1.5 }));
+        const t = svgEl('text', { x: W - m.r, y: y(r.v) - 3, 'text-anchor': 'end' }); t.textContent = r.label + ' ' + show(r.v, fmt); s.append(t); });
+      // legend
+      const items = series.map((sr, k) => ({ name: sr.name, color: PALETTE[k % PALETTE.length] })).concat(marks ? [{ name: marks.name, color: '#005b96', line: true }] : []);
+      if (colorOf) items.splice(0, series.length);
+      if (!colorOf && items.length > 1 || marks) items.forEach((it, k) => { const lx = m.l + k * 150;
+        s.append(svgEl('rect', { x: lx, y: 8, width: it.line ? 16 : 10, height: it.line ? 3 : 10, fill: it.color, ...(it.line ? { y: 12 } : {}) }));
+        const t = svgEl('text', { x: lx + 20, y: 17 }); t.textContent = it.name; s.append(t); });
+      return s;
+    }
+    // Control chart: points joined by a line, limit lines (UCL/CL/LCL), points beyond a limit in red.
+    function chartControl(spec, labels, values, limits, fmt) {
+      const W = 640, H = 300, m = { l: 66, r: 70, t: 30, b: 34 }, pw = W - m.l - m.r, ph = H - m.t - m.b;
+      const all = values.concat(...limits.map((l) => l.values)).filter((v) => Number.isFinite(v));
+      const lo0 = spec.zero ? Math.min(...all, 0) : Math.min(...all), hi0 = Math.max(...all, spec.zero ? 0.0001 : -Infinity), pad = (hi0 - lo0) * 0.08 || 1, lo = spec.zero ? Math.min(0, lo0) : lo0 - pad, hi = hi0 + pad;
+      const y = (v) => m.t + ph - ((v - lo) / (hi - lo || 1)) * ph, x = (i) => m.l + (labels.length > 1 ? (i / (labels.length - 1)) * pw : pw / 2);
+      const s = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': L(spec.title) });
+      niceTicks(lo, hi, 4).forEach((gv) => { s.append(svgEl('line', { x1: m.l, x2: W - m.r, y1: y(gv), y2: y(gv), stroke: '#e3e8ee' }));
+        const t = svgEl('text', { x: m.l - 4, y: y(gv) + 3, 'text-anchor': 'end' }); t.textContent = show(gv, fmt); s.append(t); });
+      limits.forEach((l) => { const v = l.values[0]; if (!Number.isFinite(v)) return;
+        s.append(svgEl('line', { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), stroke: l.color, 'stroke-dasharray': l.dash ? '5 3' : '0', 'stroke-width': 1.5 }));
+        const t = svgEl('text', { x: W - m.r + 3, y: y(v) + 3, 'text-anchor': 'start', fill: l.color }); t.textContent = l.name + ' ' + show(v, fmt); s.append(t); });
+      s.append(svgEl('polyline', { points: values.map((v, i) => x(i) + ',' + y(v)).join(' '), fill: 'none', stroke: '#005b96', 'stroke-width': 1.5 }));
+      values.forEach((v, i) => { const out = limits.some((l) => (l.kind === 'upper' && v > l.values[i]) || (l.kind === 'lower' && v < l.values[i]));
+        const c = svgEl('circle', { cx: x(i), cy: y(v), r: out ? 5 : 3.2, fill: out ? '#b3261e' : '#005b96' });
+        const tt = svgEl('title', {}); tt.textContent = labels[i] + ': ' + show(v, fmt) + (out ? ' (fuera de límites / out of limits)' : ''); c.append(tt); s.append(c); });
+      const step = Math.ceil(labels.length / 13);
+      labels.forEach((lb, i) => { if (i % step === 0) { const t = svgEl('text', { x: x(i), y: H - m.b + 14, 'text-anchor': 'middle' }); t.textContent = clip(lb, 6); s.append(t); } });
+      return s;
+    }
+    // Scatter on a 1-5 grid with threshold lines; colour from a calculated category column.
+    function chartScatter(spec, pts) {
+      const W = 640, H = 380, m = { l: 56, r: 14, t: 16, b: 46 }, pw = W - m.l - m.r, ph = H - m.t - m.b, lo = 0.5, hi = 5.5;
+      const x = (v) => m.l + ((v - lo) / (hi - lo)) * pw, y = (v) => m.t + ph - ((v - lo) / (hi - lo)) * ph;
+      const s = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': L(spec.title) });
+      for (let g = 1; g <= 5; g++) { s.append(svgEl('line', { x1: m.l, x2: W - m.r, y1: y(g), y2: y(g), stroke: '#e3e8ee' })); s.append(svgEl('line', { x1: x(g), x2: x(g), y1: m.t, y2: m.t + ph, stroke: '#e3e8ee' }));
+        const a = svgEl('text', { x: m.l - 6, y: y(g) + 3, 'text-anchor': 'end' }); a.textContent = g; s.append(a);
+        const b = svgEl('text', { x: x(g), y: m.t + ph + 14, 'text-anchor': 'middle' }); b.textContent = g; s.append(b); }
+      s.append(svgEl('line', { x1: x(spec.thr - 0.5), x2: x(spec.thr - 0.5), y1: m.t, y2: m.t + ph, stroke: '#c98a00', 'stroke-dasharray': '5 3' }));
+      s.append(svgEl('line', { x1: m.l, x2: W - m.r, y1: y(spec.thr - 0.5), y2: y(spec.thr - 0.5), stroke: '#c98a00', 'stroke-dasharray': '5 3' }));
+      const xl = svgEl('text', { x: m.l + pw / 2, y: H - 6, 'text-anchor': 'middle' }); xl.textContent = L(spec.xLabel); s.append(xl);
+      const yl = svgEl('text', { x: 12, y: m.t + ph / 2, 'text-anchor': 'middle', transform: `rotate(-90 12 ${m.t + ph / 2})` }); yl.textContent = L(spec.yLabel); s.append(yl);
+      const seen = {};
+      pts.forEach((p) => { const k = (seen[p.x + ',' + p.y] = (seen[p.x + ',' + p.y] || 0) + 1) - 1, dx = (k % 3 - 1) * 15, dy = Math.floor(k / 3) * 13 - 6;
+        const col = QUAD_COLOR[p.cat] || '#888', cx = x(p.x) + dx, cy = y(p.y) + dy;
+        const c = svgEl('circle', { cx, cy, r: 7, fill: col, 'fill-opacity': 0.85 }); const tt = svgEl('title', {}); tt.textContent = p.name + ' (' + p.cat + ')'; c.append(tt); s.append(c);
+        const t = svgEl('text', { x: cx, y: cy + 3, 'text-anchor': 'middle', fill: '#fff', 'font-size': '8px' }); t.textContent = String(p.id).replace(/\D/g, '') || p.id; s.append(t); });
+      return s;
+    }
+    function renderChart(c) {
+      const wrap = el('div', {}, el('h2', {}, L(c.title)));
+      if (c.type === 'bars') {
+        const rows = state.tables[c.table], vals = res.cols[c.table][c.value];
+        const refs = c.refs.map((r) => ({ v: r.scalar ? state.scalars[r.scalar] : r.scalarResult ? res.scalars[r.scalarResult] : r.value, label: L(r.label) }));
+        wrap.append(chartBars(c, rows.map((r, i) => (r[c.label] !== undefined ? r[c.label] : (res.cols[c.table][c.label] || [])[i])), vals, c.fmt, refs));
+      } else if (c.type === 'pareto') {
+        const rows = state.tables[c.table];
+        const order = rows.map((r, i) => i).sort((a, b) => rows[b][c.value] - rows[a][c.value]);
+        const tot = rows.reduce((s, r) => s + (Number(r[c.value]) || 0), 0) || 1; let acc = 0;
+        const cum = order.map((i) => (acc += (Number(rows[i][c.value]) || 0) / tot));
+                wrap.append(chartBars(c, order.map((i) => rows[i][c.label]), order.map((i) => rows[i][c.value]), 'int', [], cum));
+        wrap.append(el('small', {}, lang === 'en' ? 'Line: cumulative % (right-hand scale 0-100% of plot height).' : 'Línea: % acumulado (escala 0-100% de la altura del gráfico).'));
+      } else if (c.type === 'multi') {
+        const rows = state.tables[c.table];
+        const get0 = (sr, i) => (sr.calc ? res.cols[c.table][sr.key][i] : C_n(rows[i][sr.key]));
+        const get = (sr, i) => { const x = get0(sr, i); return Number.isFinite(x) ? x : 0; };
+        const series = c.series.map((sr) => ({ name: L(sr.label), values: rows.map((_, i) => get(sr, i)) }));
+        const marks = c.marks ? { name: L(c.marks.label), values: rows.map((_, i) => get(c.marks, i)) } : null;
+        const colorOf = c.colorBy ? (i) => STATUS_COLOR[res.cols[c.table][c.colorBy][i]] || '#888' : null;
+        wrap.append(chartMulti(c, rows.map((r) => r[c.label]), series, c.fmt, (c.refs || []).map((r) => ({ v: r.value, label: L(r.label) })), marks, colorOf));
+        if (c.colorBy) wrap.append(el('small', {}, lang === 'en' ? 'Colour: green on track / covered, amber at risk / fragile, red off track.' : 'Color: verde en plazo / cubierta, ámbar en riesgo / frágil, rojo fuera de plazo / riesgo.'));
+      } else if (c.type === 'rpnPareto') {
+        const rows = state.tables[c.table], v = res.cols[c.table][c.value];
+        const order = rows.map((_, i) => i).sort((a, b) => v[b] - v[a]);
+        const tot = C_n(v.reduce((a, x) => a + x, 0)) || 1; let acc = 0;
+        wrap.append(chartBars(c, order.map((i) => rows[i][c.label]), order.map((i) => v[i]), 'int', [], order.map((i) => (acc += v[i] / tot))));
+        wrap.append(el('small', {}, lang === 'en' ? 'Line: cumulative % of the total.' : 'Línea: % acumulado del total.'));
+      } else if (c.type === 'control') {
+        const rows = state.tables[c.table], col = (k) => res.cols[c.table][k];
+        wrap.append(chartControl(c, rows.map((r) => r[c.label]), col(c.value), c.limits.map((l) => ({ name: L(l.label), values: col(l.key), color: l.color, dash: l.dash, kind: l.kind })), c.fmt));
+      } else if (c.type === 'scatter') {
+        const rows = state.tables[c.table], cat = res.cols[c.table][c.cat];
+        wrap.append(chartScatter(c, rows.map((r, i) => ({ x: C_n(r[c.x]), y: C_n(r[c.y]), id: r[c.id], name: r[c.name], cat: cat[i] }))));
+        wrap.append(el('small', {}, lang === 'en' ? 'Colours: green quick win, blue strategic bet, amber filler, red avoid. Dashed lines: the threshold of 4.' : 'Colores: verde victoria rápida, azul apuesta estratégica, ámbar relleno, rojo evitar. Líneas discontinuas: umbral 4.'));
+      } else if (c.type === 'cumul') {
+        const t = res.cols.totals, yrs = [0, 1, 2, 3, 4, 5].map((i) => C('year') + ' ' + i);
+        wrap.append(chartMulti(c, yrs, [{ name: C('net'), values: t.net }, { name: C('cum'), values: t.cumul }], 'eur', [], null, null));
+      }
+      return wrap;
+    }
+
+    function tableCsv(t) {
+      const cols = t.columns, rows = state.tables[t.id];
+      const q = (v) => { const s = v === null || v === undefined ? '' : String(v); return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+      const lines = [cols.map((c) => q(L(c.label))).join(';')];
+      rows.forEach((r, i) => lines.push(cols.map((c) => q(c.calc ? res.cols[t.id][c.from || c.key][i] : r[c.key])).join(';')));
+      return lines.join('\n');
+    }
+    function download(name, text, type) {
+      const a = el('a', { href: URL.createObjectURL(new Blob(['\ufeff' + text], { type })), download: name }); doc.body.append(a); a.click(); a.remove();
+    }
+
+    function render() {
+      res = model.compute(state);
+      const keepFocus = null;
+      root_.replaceChildren();
+      doc.documentElement.lang = lang; doc.title = L(ui.title);
+      root_.append(
+        el('header', {}, el('h1', {}, L(ui.title)), el('p', {}, L(ui.intro))),
+        el('div', { class: 'bar' },
+          el('label', {}, C('lang') + ': ', (() => { const s = el('select', {}, el('option', { value: 'es' }, 'Español'), el('option', { value: 'en' }, 'English')); s.value = lang; s.addEventListener('change', () => { lang = s.value; render(); }); return s; })()),
+          el('button', { onclick: () => { state = JSON.parse(JSON.stringify(model.defaults)); render(); } }, C('reset')),
+          el('button', { onclick: () => download(ui.id + '-data.json', JSON.stringify(state, null, 1), 'application/json') }, C('exportJson')),
+          (() => { const f = el('input', { type: 'file', accept: 'application/json', style: 'display:none' });
+            f.addEventListener('change', () => { const r = new FileReader(); r.onload = () => { try { const o = JSON.parse(r.result); if (!o.scalars || !o.tables) throw 0; state = o; render(); } catch (e) { alert(C('badFile')); } }; if (f.files[0]) r.readAsText(f.files[0]); });
+            return el('span', {}, el('button', { onclick: () => f.click() }, C('importJson')), f); })(),
+          el('button', { onclick: () => download(ui.id + '-tables.csv', ui.tables.map((t) => '# ' + L(t.title) + '\n' + tableCsv(t)).join('\n\n'), 'text/csv') }, C('csv')),
+          el('button', { onclick: () => window.print() }, C('print'))),
+        el('div', { class: 'notice' }, el('b', {}, COMMON[lang].example), el('br'), COMMON[lang].local),
+        (() => {
+          const main = el('main');
+          if (ui.scalars.length) main.append(el('h2', {}, C('params')), el('div', { class: 'params' }, ui.scalars.map((p) => el('label', {}, L(p.label), inputFor(state.scalars, p.key, p, render)))));
+          main.append(el('h2', {}, C('results')), el('div', { class: 'cards' }, ui.kpis.map((k) => el('div', { class: 'card' }, el('small', {}, L(k.label)), el('b', {}, show(res.scalars[k.key], k.fmt))))));
+          main.append(el('h2', {}, C('tables')), el('small', {}, C('inputCell')));
+          ui.tables.forEach((t) => {
+            const rows = state.tables[t.id];
+            const tb = el('table', {}, el('thead', {}, el('tr', {}, t.columns.map((c) => el('th', {}, L(c.label))))),
+              el('tbody', {}, rows.map((r, i) => el('tr', {}, t.columns.map((c) => {
+                if (!c.calc) {
+                  if (c.autoRows && c.autoRows.includes(i)) return el('td', { class: 'calc' }, show(res.cols[t.id].scores[i], 'int'));
+                  return el('td', {}, inputFor(r, c.key, c, render));
+                }
+                const v = res.cols[t.id][c.from || c.key][i];
+                const cls = ['calc', c.fmt === 'text' || c.fmt === 'flag' ? 'txt' : '', typeof v === 'number' && v < 0 ? 'neg' : '', c.fmt === 'flag' ? (v === 'RESTRICCIÓN' ? 'flag-R' : v === 'Casi restricción' ? 'flag-C' : '') : '', c.zone ? c.zone(i) + (v > 0 ? ' zn' : '') : ''].join(' ');
+                return el('td', { class: cls }, show(v, c.fmt));
+              }))), t.totals ? ['benefits', 'costs', 'net', 'cumul'].map((k, n) => el('tr', { class: 'tot' }, el('td', {}, { benefits: lang === 'en' ? 'Total benefits (adjusted)' : 'Beneficios totales (ajustados)', costs: lang === 'en' ? 'Total costs' : 'Costes totales', net: lang === 'en' ? 'Net cash flow' : 'Flujo de caja neto', cumul: lang === 'en' ? 'Cumulative cash flow' : 'Flujo de caja acumulado' }[k]),
+                res.cols[t.totals][k].map((v) => el('td', { class: 'calc' + (v < 0 ? ' neg' : '') }, show(v, 'eur'))), el('td'))) : []));
+            main.append(el('h2', {}, L(t.title)), el('div', { class: 'tw' }, tb));
+          });
+          if (ui.grid) {
+            const sn = state.tables.sensitivity, g = res.cols.grid;
+            main.append(el('h2', {}, L(ui.grid.title)), el('div', { class: 'tw' }, el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, ''), sn.mults.map((m) => el('th', {}, FMT.pct0(m))))),
+              el('tbody', {}, sn.rates.map((rt, i) => el('tr', {}, el('td', {}, FMT.pct(rt)), g[i].map((v) => el('td', { class: 'calc' + (v < 0 ? ' neg' : '') }, show(v, 'eur')))))))));
+          }
+          main.append(el('h2', {}, C('charts')), el('div', { class: 'charts' }, ui.charts.map(renderChart)));
+          return main;
+        })(),
+        el('footer', {}, C('derived', { sheet: ui.sheet })));
+    }
+    render();
+    return { get state() { return state; }, set state(s) { state = s; render(); } };
+  }
+  // Print: a text input shows only what fits its box, so swap each table input for its full value while printing.
+  if (typeof root.addEventListener === 'function' && typeof root.document !== 'undefined') {
+    root.addEventListener('beforeprint', function () {
+      root.document.querySelectorAll('td input').forEach(function (i) {
+        if (i.type === 'checkbox' || i.type === 'hidden') return;
+        var sp = root.document.createElement('span'); sp.className = 'pv'; sp.textContent = i.value;
+        i.style.display = 'none'; i.parentNode.insertBefore(sp, i);
+      });
+      // a select shows only the start of its chosen option in a narrow cell: print the full option text instead
+      root.document.querySelectorAll('td select').forEach(function (i) {
+        var o = i.options && i.options[i.selectedIndex];
+        var sp = root.document.createElement('span'); sp.className = 'pv'; sp.textContent = o ? o.textContent : i.value;
+        i.style.display = 'none'; i.parentNode.insertBefore(sp, i);
+      });
+    });
+    root.addEventListener('afterprint', function () {
+      root.document.querySelectorAll('span.pv').forEach(function (sp) { sp.nextSibling.style.display = ''; sp.remove(); });
+    });
+  }
+  root.HPBase = { mount, COMMON };
+})(typeof self !== 'undefined' ? self : this);
+
+;
+HPBase.mount(HPModels.B10);
+</script></body></html>

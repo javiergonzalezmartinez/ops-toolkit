@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X04 · Takt, balanceo de línea y SMED</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td:first-child input{min-width:170px}td input{width:100%;font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px}td.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+@media print{header button{display:none}body{background:#fff}}
+td:first-child input{min-width:110px}select{font:inherit}.row{display:flex;gap:14px;flex-wrap:wrap}.row label{display:flex;flex-direction:column;font-size:11px;color:#5c6b80}.row input{font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px;width:130px}
+</style></head><body>
+</head><body>
+<header><h1>X04 · Takt, balanceo de línea y SMED (ES / EN)</h1><button onclick="loadEx()">Cargar ejemplo / Load example</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data: tasks, times, demand and changeover steps are invented (no real line or product). Edit the cells; everything is calculated in this page and nothing is sent anywhere.</div>
+<main>
+<div class="card"><h2>1 · Takt time</h2>
+<div class="row"><label>Turno bruto, min / Gross shift, min<input id="g" type="number" value="480"></label><label>Descansos y comida, min / Breaks<input id="b" type="number" value="30"></label><label>Otras paradas previstas, min / Other planned stops<input id="o" type="number" value="20"></label><label>Turnos por día / Shifts per day<input id="s" type="number" value="1"></label><label>Demanda por día, uds / Demand per day<input id="d" type="number" value="400"></label></div>
+<div class="kpis" id="k1" style="margin-top:8px"></div>
+<p class="src">Takt = tiempo neto disponible / demanda (Wikipedia "Takt time", leída 2 oct 2026; el tiempo neto excluye descansos y paradas previstas). Es el ritmo al que hay que completar una unidad, no el tiempo de ciclo real de un puesto. / Takt = net available time / demand.</p></div>
+<div class="card"><h2>2 · Balanceo de línea / Line balancing</h2>
+<table id="t"><thead><tr><th>Id</th><th>Tarea / Task</th><th>Tiempo, s / Time, s</th><th>Precedentes (ids separados por coma) / Predecessors</th><th>Puesto / Station</th></tr></thead><tbody></tbody></table>
+<div class="kpis" id="k2" style="margin-top:8px"></div>
+<svg id="ch" width="860" height="250" font-size="11"></svg>
+<p class="src">El problema (asignar tareas con duración a una secuencia de puestos respetando precedencias y un tiempo de ciclo máximo por puesto) viene de Wikipedia "Assembly line" (leída 2 oct 2026). El reparto se hace con una regla sencilla propia de esta herramienta (ir llenando cada puesto con la tarea disponible más larga que quepa en el takt), SIN garantía de óptimo. Mínimo teórico de puestos = suma de tiempos / takt, redondeado hacia arriba; eficiencia = suma de tiempos / (puestos x takt); retraso de balance = 1 - eficiencia: definiciones habituales, aquí propias, sin fuente leída. / The assignment rule is this tool's own greedy heuristic (no optimality claim); efficiency and balance delay are this tool's definitions.</p></div>
+<div class="card"><h2>3 · SMED (cambio de formato) / Changeover</h2>
+<table id="u"><thead><tr><th>Actividad / Activity</th><th>Min</th><th>Hoy se hace / Today</th><th>¿Convertible a externa? / Convertible to external?</th></tr></thead><tbody></tbody></table>
+<div class="row" style="margin-top:6px"><label>Reducción estimada de lo que queda interno (%) / Estimated cut of what stays internal<input id="r" type="number" value="25" min="0" max="100"></label></div>
+<div class="kpis" id="k3" style="margin-top:8px"></div>
+<svg id="ch3" width="860" height="200" font-size="11"></svg>
+<p class="src">Pasos SMED según Wikipedia "Single-minute exchange of die" (leída 2 oct 2026): separar actividades internas (con el proceso parado) y externas (con el proceso en marcha), convertir internas en externas y simplificar lo que queda. El porcentaje de reducción de la última fase es una hipótesis que escribe quien usa la herramienta, no un dato. Solo cuenta el tiempo de parada. / Steps: separate, convert, streamline; the % is the user's assumption.</p></div>
+<div class="note">Límites / Limits: tiempos de tarea fijos (sin variabilidad, sin ritmo irregular), un solo producto, sin zonas ni equipos que obliguen a ciertos puestos, un solo operario por tarea, sin coste. / Fixed task times, single product, no zoning, no cost.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  function num(x) { const v = Number(x); return isFinite(v) ? v : 0; }
+  function takt(p) {
+    const net = Math.max(0, num(p.gross) - num(p.breaks) - num(p.other));   // minutes per shift
+    const day = net * Math.max(0, num(p.shifts));
+    const d = num(p.demand);
+    return { netShift: net, netDay: day, takt: d > 0 && day > 0 ? day * 60 / d : null };   // seconds
+  }
+  function balance(tasks, taktS) {
+    const ts = tasks.map((t) => ({ id: String(t.id).trim(), name: t.name, time: Math.max(0, num(t.time)), pred: String(t.pred || '').split(',').map((x) => x.trim()).filter(Boolean) }));
+    const total = ts.reduce((s, t) => s + t.time, 0);
+    const ids = new Set(ts.map((t) => t.id));
+    const res = { stations: [], total: total, minStations: null, efficiency: null, delay: null, tooLong: [], error: null, assign: {} };
+    if (ids.size !== ts.length || ts.some((t) => !t.id)) { res.error = 'ids vacíos o repetidos / empty or repeated ids'; return res; }
+    if (ts.some((t) => t.pred.some((p) => !ids.has(p) || p === t.id))) { res.error = 'precedente desconocido o la tarea se precede a sí misma / unknown predecessor'; return res; }
+    if (!(taktS > 0)) { res.error = 'sin takt / no takt'; return res; }
+    res.tooLong = ts.filter((t) => t.time > taktS).map((t) => t.id);
+    res.minStations = Math.ceil(total / taktS - 1e-9);
+    const done = new Set(), left = ts.slice();
+    while (left.length) {
+      const st = { tasks: [], load: 0 };
+      for (;;) {
+        const cand = left.filter((t) => t.pred.every((p) => done.has(p) && !st.tasks.includes(p) || st.tasks.includes(p)) && (st.load + t.time <= taktS + 1e-9 || (st.tasks.length === 0 && t.time > taktS)));
+        const ok = cand.filter((t) => t.pred.every((p) => done.has(p) || st.tasks.includes(p)));
+        if (!ok.length) break;
+        ok.sort((a, b) => b.time - a.time);
+        const t = ok[0]; st.tasks.push(t.id); st.load += t.time; left.splice(left.indexOf(t), 1); res.assign[t.id] = res.stations.length + 1;
+        if (st.load > taktS) break;
+      }
+      if (!st.tasks.length) { res.error = 'precedencias circulares / circular precedence'; return res; }
+      st.tasks.forEach((id) => done.add(id));
+      res.stations.push(st);
+    }
+    const n = res.stations.length;
+    res.efficiency = n > 0 ? total / (n * taktS) : null;
+    res.delay = res.efficiency === null ? null : 1 - res.efficiency;
+    return res;
+  }
+  function smed(acts, cutPct) {
+    const rows = acts.map((a) => ({ min: Math.max(0, num(a.min)), today: a.today === 'externa' ? 'externa' : 'interna', conv: a.conv === 'si' }));
+    const base = rows.filter((r) => r.today === 'interna').reduce((s, r) => s + r.min, 0);
+    const afterConvert = rows.filter((r) => r.today === 'interna' && !r.conv).reduce((s, r) => s + r.min, 0);
+    const cut = Math.min(100, Math.max(0, num(cutPct))) / 100;
+    return { base: base, afterConvert: afterConvert, afterStreamline: afterConvert * (1 - cut), saved: base - afterConvert * (1 - cut), external: rows.filter((r) => r.today === 'externa').reduce((s, r) => s + r.min, 0) };
+  }
+  return { takt: takt, balance: balance, smed: smed };
+})();
+/*ENDCALC*/
+const TEX = [['A', 'Preparar pieza', 40, ''], ['B', 'Montar base', 55, 'A'], ['C', 'Atornillar', 30, 'B'], ['D', 'Etiquetar', 20, 'A'], ['E', 'Inspeccionar', 45, 'C,D'], ['F', 'Embalar', 35, 'E'], ['G', 'Registrar lote', 25, 'E']];
+const SEX = [['Sacar el utillaje anterior', 12, 'interna', 'no'], ['Buscar herramientas', 10, 'interna', 'si'], ['Precalentar el utillaje nuevo', 15, 'interna', 'si'], ['Montar el utillaje nuevo', 18, 'interna', 'no'], ['Preparar el material', 8, 'externa', 'no'], ['Ajuste y primera pieza', 14, 'interna', 'no']];
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+function mk(tb, v, spec) {
+  const tr = document.createElement('tr');
+  spec.forEach((sp, i) => { const td = document.createElement('td'); let e; if (sp.sel) { e = document.createElement('select'); sp.sel.forEach((o) => { const op = document.createElement('option'); op.value = o; op.textContent = o; e.appendChild(op); }); } else { e = document.createElement('input'); if (sp.num) { e.type = 'number'; e.min = 0; } } e.value = v[i]; e.oninput = e.onchange = calc; td.appendChild(e); tr.appendChild(td); });
+  const x = document.createElement('td'); x.className = 'r'; tr.appendChild(x); tb.appendChild(tr);
+}
+function loadEx() {
+  const t = document.querySelector('#t tbody'), u = document.querySelector('#u tbody'); t.innerHTML = ''; u.innerHTML = '';
+  TEX.forEach((v) => mk(t, v, [{}, {}, { num: 1 }, {}])); SEX.forEach((v) => mk(u, v, [{}, { num: 1 }, { sel: ['interna', 'externa'] }, { sel: ['si', 'no'] }])); calc();
+}
+function kp(id, a) { document.getElementById(id).innerHTML = a.map((k) => '<div class="kpi">' + k[0] + '<b>' + k[1] + '</b></div>').join(''); }
+function calc() {
+  const v = (id) => document.getElementById(id).value, T = CALC.takt({ gross: v('g'), breaks: v('b'), other: v('o'), shifts: v('s'), demand: v('d') });
+  kp('k1', [['Tiempo neto por turno', T.netShift + ' min'], ['Tiempo neto por día', T.netDay + ' min'], ['Takt', T.takt === null ? 'n/d' : T.takt.toFixed(1) + ' s']]);
+  const trs = Array.from(document.querySelectorAll('#t tbody tr')), tasks = trs.map((tr) => ({ id: tr.children[0].firstChild.value, name: tr.children[1].firstChild.value, time: tr.children[2].firstChild.value, pred: tr.children[3].firstChild.value }));
+  const B = CALC.balance(tasks, T.takt);
+  trs.forEach((tr) => { const id = tr.children[0].firstChild.value.trim(); tr.children[4].textContent = B.assign[id] || ''; });
+  if (B.error) kp('k2', [['Aviso / Warning', B.error]]);
+  else kp('k2', [['Suma de tiempos', B.total + ' s'], ['Mínimo teórico de puestos', B.minStations], ['Puestos del reparto', B.stations.length], ['Eficiencia', (B.efficiency * 100).toFixed(1) + '%'], ['Retraso de balance', (B.delay * 100).toFixed(1) + '%'], ['Tareas más largas que el takt', B.tooLong.length ? B.tooLong.join(', ') : 'ninguna']]);
+  chart(B, T.takt);
+  const uu = Array.from(document.querySelectorAll('#u tbody tr')).map((tr) => ({ min: tr.children[1].firstChild.value, today: tr.children[2].firstChild.value, conv: tr.children[3].firstChild.value })), S = CALC.smed(uu, v('r'));
+  kp('k3', [['Parada hoy', S.base.toFixed(0) + ' min'], ['Tras convertir a externas', S.afterConvert.toFixed(0) + ' min'], ['Tras simplificar', S.afterStreamline.toFixed(1) + ' min'], ['Parada evitada', S.saved.toFixed(1) + ' min'], ['Trabajo externo (en marcha)', S.external.toFixed(0) + ' min']]);
+  const svg = document.getElementById('ch3'), vals = [['hoy', S.base], ['convertir', S.afterConvert], ['simplificar', S.afterStreamline]], mx = Math.max(S.base, 1);
+  svg.innerHTML = vals.map((a, i) => '<rect x="' + (60 + i * 200) + '" y="' + (170 - 140 * a[1] / mx) + '" width="140" height="' + (140 * a[1] / mx) + '" fill="' + ['#c0392b', '#c98a00', '#00857c'][i] + '"/><text x="' + (130 + i * 200) + '" y="188" text-anchor="middle">' + a[0] + ' · ' + a[1].toFixed(1) + ' min</text>').join('');
+}
+function chart(B, takt) {
+  const svg = document.getElementById('ch'), W = 860, H = 250, L = 40, bt = 40;
+  if (B.error || !takt) { svg.innerHTML = ''; return; }
+  const n = B.stations.length, mx = Math.max(takt, ...B.stations.map((s) => s.load)) * 1.1, bw = Math.min(90, (W - L - 20) / n - 10);
+  let s = '<text x="4" y="12" fill="#5c6b80">carga por puesto, s (línea roja: takt ' + takt.toFixed(1) + ' s)</text>';
+  B.stations.forEach((st, i) => { const h = (H - bt - 20) * st.load / mx, x = L + i * (bw + 10), over = st.load > takt + 1e-9; s += '<rect x="' + x + '" y="' + (H - bt - h) + '" width="' + bw + '" height="' + h + '" fill="' + (over ? '#c0392b' : '#00857c') + '"/><text x="' + (x + bw / 2) + '" y="' + (H - bt + 14) + '" text-anchor="middle">P' + (i + 1) + ' ' + esc(st.tasks.join('')) + '</text><text x="' + (x + bw / 2) + '" y="' + (H - bt - h - 4) + '" text-anchor="middle">' + st.load + '</text>'; });
+  const ty = H - bt - (H - bt - 20) * takt / mx; s += '<line x1="' + L + '" x2="' + (W - 10) + '" y1="' + ty + '" y2="' + ty + '" stroke="#c0392b" stroke-dasharray="5 4"/>';
+  svg.innerHTML = s;
+}
+loadEx();
+</script></body></html>

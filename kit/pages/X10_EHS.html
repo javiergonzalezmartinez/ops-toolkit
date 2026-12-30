@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X10 · EHS: matriz de riesgo, LOTO e inspecciones</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td:first-child input{min-width:170px}td input{width:100%;font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px}td.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+@media print{header button{display:none}body{background:#fff}}
+td:first-child input{min-width:80px}.row{display:flex;gap:14px;flex-wrap:wrap}.row label{display:flex;flex-direction:column;font-size:11px;color:#5c6b80}.row input{font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px;width:130px}select{font:inherit}td input[type=date]{min-width:125px}
+.m td{text-align:center;padding:6px;border:1px solid #fff;font-weight:600}.m th{text-align:center}</style></head><body>
+<header><h1>X10 · EHS: matriz de riesgo, LOTO e inspecciones (ES / EN)</h1><button onclick="loadEx()">Cargar ejemplo / Load example</button><button onclick="addH()">Añadir peligro / Add hazard</button><button onclick="addJ()">Añadir trabajo LOTO / Add LOTO job</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data: hazards, jobs and dates are invented (no real site, person or incident). Edit the cells; everything is calculated in this page and nothing is sent anywhere. It supports a safety review, it does not replace a risk assessment by competent people or the applicable legislation.</div>
+<main>
+<div class="card"><h2>Parámetros / Parameters</h2><div class="row"><label>Fecha de hoy / Today<input id="today" type="date" value="2026-10-02"></label></div></div>
+<div class="card"><h2>Registro de peligros (matriz de riesgo) / Hazard register (risk matrix)</h2>
+<table id="th"><thead><tr><th>Id</th><th>Peligro / Hazard</th><th>Probabilidad / Likelihood</th><th>Gravedad / Severity</th><th>Control existente / Control in place</th><th>Próxima inspección / Next inspection</th><th>Nivel / Level</th><th>Inspección / Inspection</th></tr></thead><tbody></tbody></table>
+<p class="src">Matriz (Wikipedia "Risk matrix", leída 2 oct 2026): probabilidad cierta/probable/posible/improbable/rara contra gravedad menor/marginal/crítica/catastrófica, con niveles bajo/medio/alto/muy alto; la tabla de esta página es la de ese artículo, copiada tal cual. La misma fuente avisa de que las matrices son subjetivas, dependen del diseño de la escala y pueden dar rankings arbitrarios: úsala para ordenar la conversación, no como medida. Que haya control o que la inspección esté vencida son campos propios de esta herramienta. / Matrix copied from the cited article; its limits are stated there.</p></div>
+<div class="card"><h2>Matriz con recuento / Matrix with counts</h2><table class="m" id="mx"></table></div>
+<div class="card"><h2>Trabajos con bloqueo y etiquetado (LOTO) / Lockout-tagout jobs</h2>
+<table id="tj"><thead><tr><th>Trabajo / Job</th><th>1 Avisar parada / Announce</th><th>2 Identificar energías / Identify</th><th>3 Aislar / Isolate</th><th>4 Bloquear y etiquetar / Lock and tag</th><th>5 Comprobar aislamiento / Verify</th><th>Estado / Status</th></tr></thead><tbody></tbody></table>
+<p class="src">Los cinco pasos (anunciar la parada, identificar las fuentes de energía, aislarlas, bloquear y etiquetar, demostrar que el aislamiento es efectivo) son los de Wikipedia "Lockout–tagout", leída 2 oct 2026. La regla "solo se puede empezar si los cinco están hechos" es de esta herramienta. No sustituye al procedimiento de la planta. / Five steps from the cited article; the start rule is this tool's own.</p></div>
+<div class="card"><h2>Resumen / Summary</h2><div class="kpis" id="k"></div></div>
+<div class="card"><h2>Peligros por nivel / Hazards by level</h2><svg id="ch" width="860" height="220" font-size="11"></svg></div>
+<div class="note">Límites / Limits: no valora la gravedad por ti, no calcula frecuencias de accidentes ni indicadores de siniestralidad y no hay registro de firmas; una inspección vencida es solo una fecha anterior a hoy. / No injury-rate indicators, no signatures.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  const LIK = ['cierta', 'probable', 'posible', 'improbable', 'rara'], SEV = ['menor', 'marginal', 'crítica', 'catastrófica'];
+  const M = { cierta: ['alto', 'alto', 'muy alto', 'muy alto'], probable: ['medio', 'alto', 'alto', 'muy alto'], posible: ['bajo', 'medio', 'alto', 'muy alto'], improbable: ['bajo', 'medio', 'medio', 'alto'], rara: ['bajo', 'bajo', 'medio', 'medio'] };
+  const ORDER = ['bajo', 'medio', 'alto', 'muy alto'];
+  function level(l, s) { const i = SEV.indexOf(s); return M[l] && i >= 0 ? M[l][i] : null; }
+  function day(s) { if (!/^\d{4}-\d{2}-\d{2}$/.test(String(s || ''))) return null; const t = Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)); return isFinite(t) && new Date(t).toISOString().slice(0, 10) === s ? Math.round(t / 86400000) : null; }
+  function insp(next, today) { const n = day(next), t = day(today); if (t === null || n === null) return 'sin fecha'; return n < t ? 'vencida' : 'al día'; }
+  function loto(j) { const steps = j.steps || []; const done = steps.filter((x) => x === 'si').length; return { done: done, ok: steps.length === 5 && done === 5, status: steps.length === 5 && done === 5 ? 'apto para empezar' : 'NO empezar (' + done + '/5)' }; }
+  function summary(hs, js, today) {
+    const lv = {}; ORDER.forEach((o) => lv[o] = 0); let bad = 0, noCtl = 0, high = 0, highNoCtl = 0, overdue = 0, nodate = 0;
+    const cell = {}; hs.forEach((h) => { const v = level(h.lik, h.sev); if (v === null) { bad++; return; } lv[v]++; cell[h.lik + '|' + h.sev] = (cell[h.lik + '|' + h.sev] || 0) + 1; const hi = v === 'alto' || v === 'muy alto'; if (hi) high++; if (h.ctl !== 'si') { noCtl++; if (hi) highNoCtl++; } const i = insp(h.next, today); if (i === 'vencida') overdue++; if (i === 'sin fecha') nodate++; });
+    const J = js.map(loto);
+    return { levels: lv, invalid: bad, noControl: noCtl, high: high, highNoControl: highNoCtl, overdue: overdue, noDate: nodate, cells: cell, jobs: J, jobsBlocked: J.filter((x) => !x.ok).length };
+  }
+  return { LIK: LIK, SEV: SEV, ORDER: ORDER, M: M, level: level, day: day, insp: insp, loto: loto, summary: summary };
+})();
+/*ENDCALC*/
+const COL = { 'bajo': '#bfe3c8', 'medio': '#fbe9a6', 'alto': '#f6b98a', 'muy alto': '#e98b82' }, CH = { 'bajo': '#00857c', 'medio': '#c98a00', 'alto': '#d9612b', 'muy alto': '#8a1f11' };
+const EXH = [['H-01', 'Atrapamiento en cinta', 'probable', 'crítica', 'si', '2026-09-15'], ['H-02', 'Suelo mojado en lavado', 'cierta', 'marginal', 'no', '2026-11-01'], ['H-03', 'Ruido en envasado', 'posible', 'menor', 'si', '2026-10-30'], ['H-04', 'Carretilla en pasillo', 'improbable', 'catastrófica', 'si', '2026-10-02'], ['H-05', 'Salpicadura química', 'rara', 'crítica', 'no', '']];
+const EXJ = [['Cambio de rodillo cinta 2', 'si', 'si', 'si', 'si', 'si'], ['Limpieza interna mezclador', 'si', 'si', 'si', 'no', 'no']];
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+function sel(opts, v) { const e = document.createElement('select'); opts.forEach((o) => { const p = document.createElement('option'); p.value = o; p.textContent = o; e.appendChild(p); }); e.value = v; e.onchange = calc; return e; }
+function addH(v) { v = v || ['H-nuevo', '', 'posible', 'marginal', 'no', '']; const tr = document.createElement('tr');
+  v.forEach((x, i) => { const td = document.createElement('td'); let e; if (i === 2) e = sel(CALC.LIK, x); else if (i === 3) e = sel(CALC.SEV, x); else if (i === 4) e = sel(['no', 'si'], x); else { e = document.createElement('input'); if (i === 5) e.type = 'date'; e.value = x; e.oninput = calc; } td.appendChild(e); tr.appendChild(td); });
+  for (let i = 0; i < 2; i++) { const td = document.createElement('td'); td.className = 'r'; tr.appendChild(td); } document.querySelector('#th tbody').appendChild(tr); calc(); }
+function addJ(v) { v = v || ['Trabajo nuevo', 'no', 'no', 'no', 'no', 'no']; const tr = document.createElement('tr');
+  v.forEach((x, i) => { const td = document.createElement('td'); let e; if (i === 0) { e = document.createElement('input'); e.value = x; e.oninput = calc; } else e = sel(['no', 'si'], x); td.appendChild(e); tr.appendChild(td); });
+  const td = document.createElement('td'); td.className = 'r'; tr.appendChild(td); document.querySelector('#tj tbody').appendChild(tr); calc(); }
+function loadEx() { document.querySelector('#th tbody').innerHTML = ''; document.querySelector('#tj tbody').innerHTML = ''; EXH.forEach(addH); EXJ.forEach(addJ); }
+function calc() {
+  const today = document.getElementById('today').value, hr = Array.from(document.querySelectorAll('#th tbody tr')), jr = Array.from(document.querySelectorAll('#tj tbody tr'));
+  const hs = hr.map((tr) => { const c = tr.children; return { id: c[0].firstChild.value, lik: c[2].firstChild.value, sev: c[3].firstChild.value, ctl: c[4].firstChild.value, next: c[5].firstChild.value }; });
+  const js = jr.map((tr) => ({ steps: [1, 2, 3, 4, 5].map((i) => tr.children[i].firstChild.value) }));
+  const S = CALC.summary(hs, js, today);
+  hr.forEach((tr, i) => { const t = tr.children, v = CALC.level(hs[i].lik, hs[i].sev), n = CALC.insp(hs[i].next, today); t[6].textContent = v; t[6].style.background = COL[v]; t[7].textContent = n; t[7].className = 'r ' + (n === 'vencida' ? 'flag' : n === 'al día' ? 'ok' : ''); });
+  jr.forEach((tr, i) => { const t = tr.children[6]; t.textContent = S.jobs[i].status; t.className = 'r ' + (S.jobs[i].ok ? 'ok' : 'flag'); });
+  let m = '<tr><th></th>' + CALC.SEV.map((s) => '<th>' + s + '</th>').join('') + '</tr>';
+  CALC.LIK.forEach((l) => { m += '<tr><th>' + l + '</th>' + CALC.SEV.map((s, k) => { const v = CALC.M[l][k], n = S.cells[l + '|' + s] || 0; return '<td style="background:' + COL[v] + '">' + v + (n ? ' · ' + n : '') + '</td>'; }).join('') + '</tr>'; });
+  document.getElementById('mx').innerHTML = m;
+  document.getElementById('k').innerHTML = [['Peligros', hs.length], ['Altos o muy altos', S.high], ['Altos sin control', S.highNoControl], ['Sin control (todos)', S.noControl], ['Inspección vencida', S.overdue], ['Sin fecha de inspección', S.noDate], ['Trabajos LOTO sin los 5 pasos', S.jobsBlocked]].map((a) => '<div class="kpi">' + a[0] + '<b>' + a[1] + '</b></div>').join('');
+  const mx = Math.max(1, ...CALC.ORDER.map((o) => S.levels[o])); let s = '';
+  CALC.ORDER.forEach((o, i) => { const h = 150 * S.levels[o] / mx, x = 40 + i * 120; s += '<rect x="' + x + '" y="' + (180 - h) + '" width="90" height="' + h + '" fill="' + CH[o] + '"/><text x="' + (x + 45) + '" y="' + (176 - h) + '" text-anchor="middle">' + S.levels[o] + '</text><text x="' + (x + 45) + '" y="198" text-anchor="middle">' + o + '</text>'; });
+  document.getElementById('ch').innerHTML = s;
+}
+document.getElementById('today').oninput = calc;
+loadEx();
+</script></body></html>

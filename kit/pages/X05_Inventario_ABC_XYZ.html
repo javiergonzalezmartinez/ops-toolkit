@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X05 · Inventario: stock de seguridad, punto de pedido y ABC/XYZ</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td:first-child input{min-width:170px}td input{width:100%;font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px}td.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+@media print{header button{display:none}body{background:#fff}}
+td:first-child input{min-width:130px}.row{display:flex;gap:14px;flex-wrap:wrap}.row label{display:flex;flex-direction:column;font-size:11px;color:#5c6b80}.row input{font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px;width:110px}td.r input{width:70px}
+</style></head><body>
+</head><body>
+<header><h1>X05 · Inventario: stock de seguridad, punto de pedido y ABC/XYZ (ES / EN)</h1><button onclick="loadEx()">Cargar ejemplo / Load example</button><button onclick="addRow()">Añadir artículo / Add item</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data: items, demand, lead times and costs are invented (no real material or supplier). Edit the cells; everything is calculated in this page and nothing is sent anywhere.</div>
+<main>
+<div class="card"><h2>Parámetros / Parameters</h2><div class="row"><label>Días de demanda al año / Demand days per year<input id="dy" type="number" value="365"></label><label>ABC: A hasta % acumulado / A up to cumulative %<input id="ta" type="number" value="70"></label><label>ABC: B hasta % acumulado / B up to cumulative %<input id="tb" type="number" value="95"></label><label>XYZ: X hasta CV / X up to CV<input id="tx" type="number" step="0.05" value="0.5"></label><label>XYZ: Y hasta CV / Y up to CV<input id="ty" type="number" step="0.05" value="1"></label></div></div>
+<div class="card"><h2>Artículos / Items</h2>
+<table id="t"><thead><tr><th>Artículo / Item</th><th>Demanda media/día / Mean daily demand</th><th>Desv. típica/día / Daily std dev</th><th>Plazo medio, días / Mean lead time, d</th><th>Desv. plazo, días / Lead time std dev</th><th>Nivel de servicio % / Service level</th><th>Coste unitario / Unit cost</th><th>Stock actual / Stock now</th><th>Stock seguridad / Safety stock</th><th>Punto de pedido / Reorder point</th><th>Estado / Status</th><th>ABC</th><th>XYZ</th></tr></thead><tbody></tbody></table>
+<p class="src">Fórmulas / Formulas: stock de seguridad SS = z · raíz( L · sd_D² + D² · sd_L² ) con z del nivel de servicio (normal), y punto de pedido ROP = L · D + SS (Wikipedia "Safety stock" y "Reorder point", leídas 2 oct 2026; con plazo fijo queda SS = z · sd_D · raíz(L)). Supone demanda normal e independiente entre días y plazo independiente de la demanda. ABC por valor anual acumulado: la fuente (Wikipedia "ABC analysis", leída 2 oct 2026) dice que no hay umbrales fijos y da como ejemplo 70% del valor para A; los cortes son editables arriba. XYZ por coeficiente de variación = desv. típica / media: los cortes por defecto (0,5 y 1) son un valor de partida propio, sin fuente. Unidades y moneda: las que uses, coherentes. / SS = z·sqrt(L·sd_D² + D²·sd_L²); ROP = L·D + SS; ABC and XYZ cut-offs are editable (XYZ defaults are this tool's own).</p></div>
+<div class="card"><h2>Resumen / Summary</h2><div class="kpis" id="k"></div></div>
+<div class="card"><h2>Pareto ABC (valor anual) / ABC Pareto (annual value)</h2><svg id="ch" width="860" height="250" font-size="11"></svg></div>
+<div class="card"><h2>Matriz ABC x XYZ (nº de artículos) / ABC x XYZ matrix (item count)</h2><table id="mx" style="width:auto"></table></div>
+<div class="note">Límites / Limits: demanda y plazos con distribución normal, sin pedidos pendientes, sin lote económico ni mínimos de proveedor, sin caducidad, sin coste de mantener ni de rotura. Con pocos datos de demanda la desviación típica es poco fiable. Con nivel de servicio fuera de 50-99,99% no se calcula. / Normal demand and lead time, no open orders, no EOQ, no expiry, no cost.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  function num(x) { const v = Number(x); return isFinite(v) ? v : 0; }
+  // inverse of the standard normal CDF (Acklam's rational approximation, relative error about 1e-9)
+  function zOf(p) {
+    if (!(p > 0 && p < 1)) return null;
+    const a = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.357751867269, -30.66479806614716, 2.506628277459239];
+    const b = [-54.47609879822406, 161.5858368580409, -155.6989798598866, 66.80131188771972, -13.28068155288572];
+    const c = [-0.007784894002430293, -0.3223964580411365, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783];
+    const d = [0.007784695709041462, 0.3224671290700398, 2.445134137142996, 3.754408661907416];
+    const pl = 0.02425; let q, r;
+    if (p < pl) { q = Math.sqrt(-2 * Math.log(p)); return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1); }
+    if (p > 1 - pl) { q = Math.sqrt(-2 * Math.log(1 - p)); return -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1); }
+    q = p - 0.5; r = q * q;
+    return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1);
+  }
+  function item(i) {
+    const D = Math.max(0, num(i.d)), sd = Math.max(0, num(i.sd)), L = Math.max(0, num(i.l)), sl = Math.max(0, num(i.sl)), sv = num(i.sv) / 100;
+    const z = sv >= 0.5 && sv <= 0.9999 ? zOf(sv) : null;
+    const ss = z === null ? null : z * Math.sqrt(L * sd * sd + D * D * sl * sl);
+    const rop = ss === null ? null : L * D + ss;
+    const stock = num(i.stock);
+    const cv = D > 0 ? sd / D : null;
+    return { z: z, ss: ss, rop: rop, order: rop !== null && stock <= rop, cv: cv };
+  }
+  function classify(items, p) {
+    const days = num(p.days) > 0 ? num(p.days) : 365, ta = num(p.ta) / 100, tb = num(p.tb) / 100, tx = num(p.tx), ty = num(p.ty);
+    const rows = items.map((i, k) => ({ k: k, name: i.name, value: Math.max(0, num(i.d)) * days * Math.max(0, num(i.cost)), cv: item(i).cv }));
+    const tot = rows.reduce((s, r) => s + r.value, 0);
+    const sorted = rows.slice().sort((a, b) => b.value - a.value || a.k - b.k);
+    let cum = 0;
+    sorted.forEach((r) => { const before = tot > 0 ? cum / tot : 0; cum += r.value; r.cum = tot > 0 ? cum / tot : 0; r.abc = tot <= 0 ? 'C' : before < ta - 1e-12 ? 'A' : before < tb - 1e-12 ? 'B' : 'C'; });
+    rows.forEach((r) => { r.xyz = r.cv === null ? 'Z' : r.cv <= tx ? 'X' : r.cv <= ty ? 'Y' : 'Z'; });
+    const abc = {}, mat = {}; ['A', 'B', 'C'].forEach((a) => { abc[a] = 0; ['X', 'Y', 'Z'].forEach((x) => { mat[a + x] = 0; }); });
+    sorted.forEach((r) => { abc[r.abc]++; mat[r.abc + r.xyz]++; });
+    const byK = {}; sorted.forEach((r) => { byK[r.k] = r; });
+    return { total: tot, sorted: sorted, abc: abc, matrix: mat, byIndex: byK };
+  }
+  return { zOf: zOf, item: item, classify: classify };
+})();
+/*ENDCALC*/
+const COLS = ['name', 'd', 'sd', 'l', 'sl', 'sv', 'cost', 'stock'];
+const EX = [['Excipiente A (ejemplo)', 40, 12, 10, 2, 95, 4, 700], ['Excipiente B (ejemplo)', 15, 3, 14, 3, 97.5, 12, 150], ['Blíster (ejemplo)', 900, 250, 7, 1, 99, 0.05, 11000], ['Caja plegable (ejemplo)', 300, 40, 5, 1, 95, 0.12, 1700], ['Principio activo X (ejemplo)', 2, 2.5, 30, 6, 99, 120, 70], ['Etiqueta (ejemplo)', 320, 30, 4, 0.5, 90, 0.02, 1800], ['Disolvente (ejemplo)', 8, 1, 12, 2, 95, 6, 60]];
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+function addRow(v) {
+  const tb = document.querySelector('#t tbody'), tr = document.createElement('tr'); v = v || ['Artículo nuevo', 0, 0, 0, 0, 95, 0, 0];
+  COLS.forEach((c, i) => { const td = document.createElement('td'), e = document.createElement('input'); e.value = v[i]; if (i) { e.type = 'number'; e.step = 'any'; e.min = 0; } e.oninput = calc; td.appendChild(e); tr.appendChild(td); });
+  for (let i = 0; i < 5; i++) { const td = document.createElement('td'); td.className = 'r'; tr.appendChild(td); }
+  tb.appendChild(tr); calc();
+}
+function loadEx() { document.querySelector('#t tbody').innerHTML = ''; EX.forEach(addRow); }
+function calc() {
+  const trs = Array.from(document.querySelectorAll('#t tbody tr')), items = trs.map((tr) => { const o = {}; COLS.forEach((c, i) => { o[c] = tr.children[i].firstChild.value; }); return { name: o.name, d: o.d, sd: o.sd, l: o.l, sl: o.sl, sv: o.sv, cost: o.cost, stock: o.stock }; });
+  const v = (id) => document.getElementById(id).value, C = CALC.classify(items, { days: v('dy'), ta: v('ta'), tb: v('tb'), tx: v('tx'), ty: v('ty') });
+  let nOrder = 0, invalid = 0;
+  items.forEach((it, k) => { const r = CALC.item(it), t = trs[k].children, c = C.byIndex[k];
+    t[8].textContent = r.ss === null ? 'n/d' : r.ss.toFixed(1); t[9].textContent = r.rop === null ? 'n/d' : r.rop.toFixed(1);
+    t[10].textContent = r.rop === null ? 'nivel de servicio fuera de rango' : r.order ? 'PEDIR / ORDER' : 'ok'; t[10].className = 'r ' + (r.order ? 'flag' : 'ok');
+    if (r.order) nOrder++; if (r.rop === null) invalid++;
+    t[11].textContent = c.abc; t[12].textContent = c.xyz; });
+  document.getElementById('k').innerHTML = [['Artículos', items.length], ['Valor anual total', C.total.toFixed(0)], ['A / B / C', C.abc.A + ' / ' + C.abc.B + ' / ' + C.abc.C], ['Por debajo del punto de pedido', nOrder], ['Sin cálculo (nivel de servicio)', invalid]].map((k) => '<div class="kpi">' + k[0] + '<b>' + k[1] + '</b></div>').join('');
+  const mx = document.getElementById('mx'); mx.innerHTML = '<tr><th></th><th>X</th><th>Y</th><th>Z</th></tr>' + ['A', 'B', 'C'].map((a) => '<tr><th>' + a + '</th>' + ['X', 'Y', 'Z'].map((x) => '<td class="r">' + C.matrix[a + x] + '</td>').join('') + '</tr>').join('');
+  const svg = document.getElementById('ch'), W = 860, H = 250, L = 40, bt = 60, n = C.sorted.length || 1, bw = (W - L - 40) / n, mxv = Math.max(1, ...C.sorted.map((r) => r.value)), col = { A: '#c0392b', B: '#c98a00', C: '#00857c' };
+  let s = '<text x="4" y="12" fill="#5c6b80">valor anual (barras, color = clase ABC) y % acumulado (línea) / annual value and cumulative %</text>', pts = [];
+  C.sorted.forEach((r, i) => { const h = (H - bt - 20) * r.value / mxv, x = L + i * bw + 4; s += '<rect x="' + x + '" y="' + (H - bt - h) + '" width="' + (bw - 8) + '" height="' + h + '" fill="' + col[r.abc] + '"/><text x="' + (x + (bw - 8) / 2) + '" y="' + (H - bt + 14) + '" text-anchor="middle" font-size="10">' + esc(String(r.name).slice(0, 14)) + '</text><text x="' + (x + (bw - 8) / 2) + '" y="' + (H - bt + 27) + '" text-anchor="middle" font-size="10">' + r.abc + r.xyz + '</text>'; pts.push((x + (bw - 8) / 2).toFixed(1) + ',' + (H - bt - (H - bt - 20) * r.cum).toFixed(1)); });
+  s += '<polyline points="' + pts.join(' ') + '" fill="none" stroke="#14213d" stroke-width="2"/>'; svg.innerHTML = s;
+}
+loadEx();
+</script></body></html>

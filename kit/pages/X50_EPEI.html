@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X50 · EPEI cada pieza cada intervalo</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td:first-child input{min-width:170px}td input{width:100%;font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px}td.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+@media print{header button{display:none}body{background:#fff}}
+td:first-child input{min-width:80px}.row{display:flex;gap:14px;flex-wrap:wrap}.row label{display:flex;flex-direction:column;font-size:11px;color:#5c6b80}.row input{font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px;width:130px}select{font:inherit}td input[type=date]{min-width:125px}
+.m td{text-align:center;padding:6px;border:1px solid #fff;font-weight:600}.m th{text-align:center}select{margin-left:8px}</style></head><body>
+<header><h1>X50 · EPEI: cada pieza, cada cuánto (ES / EN)</h1><button onclick="calc()">Calcular / Calculate</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data (the numbers of a public worked example, not from any real plant). Calculated in this page, nothing is sent anywhere.</div>
+<main>
+<div class="card"><h2>Entradas / Inputs</h2>
+<div class="row"><label>Turnos por día<input id="sh" value="2" oninput="calc()"></label><label>Horas por turno<input id="hs" value="8" oninput="calc()"></label><label>Disponibilidad (%)<input id="up" value="90" oninput="calc()"></label><label>Cambio de útil entre productos (min)<input id="co" value="60" oninput="calc()"></label></div>
+<table style="margin-top:8px"><tr><th>Producto</th><th>Demanda media / día</th><th>Ciclo (min/pieza)</th></tr><tbody id="rows"></tbody></table>
+<p class="src">Punto decimal. Un cambio por producto y por ciclo. / One changeover per product per cycle.</p></div>
+<div class="card"><h2>Resultado / Result</h2><div class="kpis" id="kp"></div>
+<p class="src">Método (resourcesystemsconsulting.com «Product Family Turnover Rate», leída 3 oct 2026): A = tiempo disponible efectivo, L = carga = suma(demanda × ciclo) sin cambios, C = tiempo total de cambios por ciclo; PFTR = (A - L) / C y EPEI = 1 / PFTR (en días). Su ejemplo (A = 864, L = 780, C = 240 min → PFTR 0,35, EPEI 2,86 días) está en las pruebas. El tamaño de tanda = demanda diaria × EPEI es mío: la fuente da 40, 17, 12 y 6 y redondea de forma no uniforme, aquí se muestra sin redondear.</p></div>
+<div class="card"><h2>Reparto del día / Day split</h2><svg id="ch" width="860" height="120" font-size="11"></svg></div>
+<div class="note">Límites / Limits: supone ciclo y cambio constantes, demanda estable, un solo recurso compartido y sin pérdidas de calidad; si A &le; L no hay capacidad para hacer cambios y el EPEI no existe. Con cambios en paralelo o secuencias que dependen del producto, el cálculo es otro. / Constant times, one shared resource.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  const isn = (x) => typeof x === 'number' && isFinite(x);
+  function epei(A, L, C, k) { if (![A, L, C].every(isn) || A <= 0 || L < 0 || C <= 0 || A <= L) return { ok: false, A, L, C }; const pftr = (A - L) / C; return { ok: true, A, L, C, pftr, days: 1 / pftr, perDay: pftr }; }
+  function avail(sh, hs, up) { return sh * hs * 60 * up; }
+  function load(ps) { return ps.reduce((a, p) => a + p.d * p.c, 0); }
+  return { epei, avail, load };
+})();
+/*ENDCALC*/
+const $ = (i) => document.getElementById(i);
+const P = [['A', 14, 30], ['B', 6, 30], ['C', 4, 30], ['D', 2, 30]];
+$('rows').innerHTML = P.map((p, i) => '<tr><td><input id="n' + i + '" value="' + p[0] + '"></td><td><input id="d' + i + '" value="' + p[1] + '" oninput="calc()"></td><td><input id="c' + i + '" value="' + p[2] + '" oninput="calc()"></td></tr>').join('');
+const num = (id) => parseFloat($(id).value.replace(',', '.'));
+const f2 = (x) => x.toFixed(2).replace('.', ',');
+function calc() {
+  const ps = P.map((p, i) => ({ n: $('n' + i).value, d: num('d' + i), c: num('c' + i) })), A = CALC.avail(num('sh'), num('hs'), num('up') / 100), L = CALC.load(ps), C = ps.length * num('co'), r = CALC.epei(A, L, C);
+  if (!r.ok) { $('kp').innerHTML = '<div class="kpi flag">Sin capacidad para cambios o entradas no válidas (A = ' + (isNaN(A) ? '?' : f2(A)) + ' min, L = ' + (isNaN(L) ? '?' : f2(L)) + ' min)</div>'; $('ch').innerHTML = ''; return; }
+  $('kp').innerHTML = '<div class="kpi"><b>' + f2(r.days) + ' días</b>EPEI (cada pieza se fabrica una vez cada ese tiempo)</div><div class="kpi"><b>' + f2(r.pftr) + '</b>PFTR (ciclos por día)</div><div class="kpi"><b>' + f2(A) + ' / ' + f2(L) + ' / ' + f2(C) + '</b>A / L / C (min por día)</div>' + ps.map((p) => '<div class="kpi"><b>' + f2(p.d * r.days) + '</b>tanda de ' + p.n + ' (mío)</div>').join('');
+  const W = 780, X0 = 40, a = L / A * W, b = (A - L) / A * W; // per day: run time vs spare time
+  const chg = Math.min(C * r.pftr, A - L) / A * W;
+  $('ch').innerHTML = '<rect width="860" height="120" fill="#fff"/><rect x="' + X0 + '" y="30" width="' + a.toFixed(1) + '" height="34" fill="#00857c"/><rect x="' + (X0 + a).toFixed(1) + '" y="30" width="' + b.toFixed(1) + '" height="34" fill="#c98a00"/><text x="' + X0 + '" y="24">Producción L = ' + f2(L) + ' min</text><text x="' + (X0 + a + 4).toFixed(1) + '" y="82" fill="#8a1f11">Cambios: ' + f2(A - L) + ' min (' + f2(r.pftr) + ' ciclos de ' + f2(C) + ' min)</text><text x="' + X0 + '" y="108" fill="#5c6b80">Un día de tiempo disponible A = ' + f2(A) + ' min: verde = producir, ámbar = cambios</text>';
+}
+calc();
+</script></body></html>

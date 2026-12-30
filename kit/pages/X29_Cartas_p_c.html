@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X29 · Cartas de atributos p, np, c y u</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td:first-child input{min-width:170px}td input{width:100%;font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px}td.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+@media print{header button{display:none}body{background:#fff}}
+td:first-child input{min-width:80px}.row{display:flex;gap:14px;flex-wrap:wrap}.row label{display:flex;flex-direction:column;font-size:11px;color:#5c6b80}.row input{font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px;width:130px}select{font:inherit}td input[type=date]{min-width:125px}
+.m td{text-align:center;padding:6px;border:1px solid #fff;font-weight:600}.m th{text-align:center}select{margin-left:8px}</style></head><body>
+<header><h1>X29 · Cartas de control p, np, c y u (ES / EN)</h1><button onclick="calc()">Calcular / Calculate</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data (σ and difference are invented). Calculated in this page, nothing is sent anywhere. σ must come from your own earlier data; if it is a guess, the result is a guess.</div>
+<main>
+<div class="card"><h2>Entradas / Inputs</h2><div class="row">
+<label>Tipo de carta / chart<select id="ty" onchange="calc()"><option value="p" selected>p: proporción de defectuosas (n por subgrupo)</option><option value="np">np: número de defectuosas (n constante)</option><option value="c">c: recuento de defectos (misma área de oportunidad)</option><option value="u">u: defectos por unidad (tamaño n variable)</option></select></label></div>
+<p class="src">Un subgrupo por línea. Carta p: «defectuosas, tamaño» (por ejemplo 4, 200). Carta np: «defectuosas, tamaño» con el mismo tamaño en todas las líneas. Carta c: «defectos» (el tamaño se ignora). Carta u: «defectos, unidades inspeccionadas». / One subgroup per line.</p>
+<textarea id="dt" rows="9" style="width:100%;font:12px monospace" oninput="calc()">4,200
+6,200
+3,180
+9,220
+5,200
+19,210
+4,190
+5,200
+7,200
+2,150
+6,200
+5,200</textarea>
+<button onclick="loadC()" style="margin-top:6px">Ejemplo carta c / c example</button></div>
+<div class="card"><h2>Resultado / Result</h2><div class="kpis" id="kp"></div>
+<p class="src">Método: carta p, p̄ = Σdefectuosas / Σtamaños, límites p̄ ± 3·√(p̄(1-p̄)/nᵢ) por subgrupo (Wikipedia "p-chart", leída 2 oct 2026); carta np, centro n·p̄ y límites n·p̄ ± 3·√(n·p̄·(1-p̄)) (Wikipedia "np-chart", leída 2 oct 2026); carta c, c̄ = media de los recuentos, límites c̄ ± 3·√c̄ (Wikipedia "c-chart", leída 2 oct 2026); carta u, ū = Σdefectos/Σunidades y límites ū ± 3·√(ū/nᵢ) por subgrupo (Wikipedia "u-chart", leída 2 oct 2026). Un límite inferior negativo se recorta a 0 (en la carta np, el superior se recorta a n) y uno de la carta p superior a 1 se recorta a 1 (recorte mío, habitual). Señal = un punto fuera de límites; no se aplican reglas de rachas. Los límites se calculan con todos los datos pegados, incluidos los puntos fuera de límites (no se recalculan quitándolos). / p-chart and c-chart with 3-sigma limits.</p></div>
+<div class="card"><h2>Carta / Chart</h2><svg id="ch" width="860" height="300" font-size="11"></svg></div>
+<div class="note">Límites / Limits: los límites 3σ de la carta p y c suponen binomial / Poisson (independencia, probabilidad o tasa constante); con p̄ o c̄ muy pequeños la aproximación es pobre y el límite inferior queda en 0; una señal dice que el punto es inusual bajo ese modelo, no cuál es la causa. / Assumes binomial or Poisson behaviour.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  const isn = (x) => typeof x === 'number' && isFinite(x);
+  function parse(t) { return String(t).split(/\n/).map((l) => l.trim()).filter((l) => l.length).map((l) => l.split(/[,;\s]+/).map((x) => parseFloat(x.replace(',', '.')))); }
+  function pchart(rows) {
+    const o = { valid: false };
+    if (!rows.length || rows.some((r) => r.length < 2 || !isn(r[0]) || !isn(r[1]) || r[1] < 1 || r[0] < 0 || r[0] > r[1] || Math.floor(r[0]) !== r[0] || Math.floor(r[1]) !== r[1])) return o;
+    const d = rows.reduce((a, r) => a + r[0], 0), n = rows.reduce((a, r) => a + r[1], 0), pb = d / n;
+    o.valid = true; o.center = pb; o.pts = rows.map((r) => { const s = 3 * Math.sqrt(pb * (1 - pb) / r[1]), v = r[0] / r[1], ucl = Math.min(1, pb + s), lcl = Math.max(0, pb - s); return { v, ucl, lcl, out: v > pb + s || v < pb - s }; });
+    o.signals = o.pts.map((p, i) => (p.out ? i + 1 : 0)).filter((x) => x); return o;
+  }
+  function cchart(rows) {
+    const o = { valid: false };
+    if (!rows.length || rows.some((r) => !isn(r[0]) || r[0] < 0 || Math.floor(r[0]) !== r[0])) return o;
+    const cb = rows.reduce((a, r) => a + r[0], 0) / rows.length, s = 3 * Math.sqrt(cb);
+    o.valid = true; o.center = cb; o.pts = rows.map((r) => ({ v: r[0], ucl: cb + s, lcl: Math.max(0, cb - s), out: r[0] > cb + s || r[0] < cb - s }));
+    o.signals = o.pts.map((p, i) => (p.out ? i + 1 : 0)).filter((x) => x); return o;
+  }
+  function npchart(rows) {
+    const o = { valid: false };
+    if (!rows.length || rows.some((r) => r.length < 2 || !isn(r[0]) || !isn(r[1]) || r[1] < 1 || r[0] < 0 || r[0] > r[1] || Math.floor(r[0]) !== r[0] || Math.floor(r[1]) !== r[1] || r[1] !== rows[0][1])) return o;
+    const n = rows[0][1], pb = rows.reduce((a, r) => a + r[0], 0) / (n * rows.length), c = n * pb, sd = 3 * Math.sqrt(n * pb * (1 - pb));
+    o.valid = true; o.center = c; o.pts = rows.map((r) => ({ v: r[0], ucl: Math.min(n, c + sd), lcl: Math.max(0, c - sd), out: r[0] > c + sd || r[0] < c - sd }));
+    o.signals = o.pts.map((p, i) => (p.out ? i + 1 : 0)).filter((x) => x); return o;
+  }
+  function uchart(rows) {
+    const o = { valid: false };
+    if (!rows.length || rows.some((r) => r.length < 2 || !isn(r[0]) || !isn(r[1]) || r[1] <= 0 || r[0] < 0 || Math.floor(r[0]) !== r[0])) return o;
+    const ub = rows.reduce((a, r) => a + r[0], 0) / rows.reduce((a, r) => a + r[1], 0);
+    o.valid = true; o.center = ub; o.pts = rows.map((r) => { const s = 3 * Math.sqrt(ub / r[1]), v = r[0] / r[1]; return { v, ucl: ub + s, lcl: Math.max(0, ub - s), out: v > ub + s || v < ub - s }; });
+    o.signals = o.pts.map((p, i) => (p.out ? i + 1 : 0)).filter((x) => x); return o;
+  }
+  return { parse, pchart, cchart, npchart, uchart };
+})();
+/*ENDCALC*/
+const $ = (i) => document.getElementById(i);
+function loadC() { $('ty').value = 'c'; $('dt').value = '7\n5\n9\n6\n4\n8\n17\n6\n5\n7'; calc(); }
+function calc() {
+  const ty = $('ty').value, rows = CALC.parse($('dt').value), r = { p: CALC.pchart, np: CALC.npchart, c: CALC.cchart, u: CALC.uchart }[ty](rows);
+  $('kp').innerHTML = !r.valid ? '<div class="kpi flag">Entradas no válidas</div>' : '<div class="kpi"><b>' + (ty === 'p' ? (r.center * 100).toFixed(2).replace('.', ',') + ' %' : r.center.toFixed(2).replace('.', ',')) + '</b>' + ({ p: 'p̄', np: 'n·p̄', c: 'c̄', u: 'ū' }[ty] + ' (línea central)') + '</div><div class="kpi"><b>' + r.pts.length + '</b>subgrupos</div>' + (r.signals.length ? '<div class="kpi flag"><b>' + r.signals.join(', ') + '</b>subgrupos fuera de límites</div>' : '<div class="kpi ok"><b>ninguno</b>fuera de límites</div>');
+  let g = '<rect width="860" height="300" fill="#fff"/>';
+  if (r.valid) {
+    const W = 760, H = 220, X0 = 60, Y0 = 20, N = r.pts.length, ymax = Math.max.apply(null, r.pts.map((p) => Math.max(p.ucl, p.v))) * 1.1 || 1;
+    const px = (i) => X0 + (N === 1 ? W / 2 : i / (N - 1) * W), py = (v) => Y0 + H - v / ymax * H, f = (v) => ty === 'p' ? (v * 100).toFixed(1) + ' %' : v.toFixed(1);
+    g += '<line x1="' + X0 + '" y1="' + (Y0 + H) + '" x2="' + (X0 + W) + '" y2="' + (Y0 + H) + '" stroke="#999"/><line x1="' + X0 + '" y1="' + Y0 + '" x2="' + X0 + '" y2="' + (Y0 + H) + '" stroke="#999"/>';
+    g += '<line x1="' + X0 + '" y1="' + py(r.center).toFixed(1) + '" x2="' + (X0 + W) + '" y2="' + py(r.center).toFixed(1) + '" stroke="#00857c"/>';
+    g += '<polyline fill="none" stroke="#8a1f11" stroke-dasharray="5" points="' + r.pts.map((p, i) => px(i).toFixed(1) + ',' + py(p.ucl).toFixed(1)).join(' ') + '"/><polyline fill="none" stroke="#8a1f11" stroke-dasharray="5" points="' + r.pts.map((p, i) => px(i).toFixed(1) + ',' + py(p.lcl).toFixed(1)).join(' ') + '"/>';
+    g += '<polyline fill="none" stroke="#14213d" points="' + r.pts.map((p, i) => px(i).toFixed(1) + ',' + py(p.v).toFixed(1)).join(' ') + '"/>';
+    r.pts.forEach((p, i) => { g += '<circle cx="' + px(i).toFixed(1) + '" cy="' + py(p.v).toFixed(1) + '" r="4" fill="' + (p.out ? '#c0392b' : '#14213d') + '"/>'; });
+    g += '<text x="4" y="' + (Y0 + 8) + '">' + f(ymax) + '</text><text x="4" y="' + (Y0 + H) + '">0</text><text x="' + (X0 + W - 150) + '" y="' + (Y0 + 12) + '" fill="#00857c">verde: línea central</text><text x="' + (X0 + W - 150) + '" y="' + (Y0 + 26) + '" fill="#8a1f11">rojo discontinuo: límites 3σ</text><text x="' + X0 + '" y="' + (Y0 + H + 18) + '">subgrupo 1</text><text x="' + (X0 + W - 70) + '" y="' + (Y0 + H + 18) + '">subgrupo ' + N + '</text><text x="' + X0 + '" y="' + (Y0 + H + 40) + '">Puntos rojos = fuera de límites.</text>';
+  }
+  $('ch').innerHTML = g;
+}
+calc();
+</script></body></html>

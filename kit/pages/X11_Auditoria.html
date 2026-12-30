@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X11 · Auditoría interna: cobertura y hallazgos</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td:first-child input{min-width:170px}td input{width:100%;font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px}td.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+@media print{header button{display:none}body{background:#fff}}
+td:first-child input{min-width:80px}.row{display:flex;gap:14px;flex-wrap:wrap}.row label{display:flex;flex-direction:column;font-size:11px;color:#5c6b80}.row input{font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px;width:130px}select{font:inherit}td input[type=date]{min-width:125px}
+.m td{text-align:center;padding:6px;border:1px solid #fff;font-weight:600}.m th{text-align:center}</style></head><body>
+<header><h1>X11 · Auditoría interna: cobertura y hallazgos (ES / EN)</h1><button onclick="loadEx()">Cargar ejemplo / Load example</button><button onclick="addRow()">Añadir punto / Add item</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data: areas, requirements and findings are invented (no real audit, site or person). Edit the cells; everything is calculated in this page and nothing is sent anywhere. It supports preparing and following up an internal audit; it is not an audit report or a certification tool.</div>
+<main>
+<div class="card"><h2>Parámetros / Parameters</h2><div class="row"><label>Fecha de hoy / Today<input id="today" type="date" value="2026-10-02"></label></div></div>
+<div class="card"><h2>Puntos auditados / Audit items</h2>
+<table id="t"><thead><tr><th>Área / Area</th><th>Requisito (texto libre) / Requirement (free text)</th><th>Resultado / Result</th><th>Evidencia objetiva anotada / Objective evidence noted</th><th>Respuesta debida / Response due</th><th>Respuesta recibida / Response received</th><th>Aviso / Flag</th></tr></thead><tbody></tbody></table>
+<p class="src">Contexto (Wikipedia "Quality audit", leída 2 oct 2026): una auditoría de calidad es un examen sistemático del sistema de calidad; sirve para verificar evidencia objetiva de que los procesos están implantados y son eficaces, y debería informar no solo de no conformidades sino destacar buenas prácticas. Clasificación de no conformidades (Wikipedia "Nonconformity (quality)"): suele haber tres o cuatro niveles, p. ej. crítico, grave, mayor y menor; aquí se usan solo "NC mayor" y "NC menor" más "observación" y "buena práctica", y los criterios para decidir el nivel no los doy yo, los pones tú. Las métricas (cobertura, % de conformidad, hallazgos sin evidencia, respuestas vencidas) son definiciones PROPIAS. / Metrics are this tool's own definitions; no clause text of any standard is reproduced.</p></div>
+<div class="card"><h2>Resumen / Summary</h2><div class="kpis" id="k"></div></div>
+<div class="card"><h2>Resultado por área / Result by area</h2><svg id="ch" width="860" height="260" font-size="11"></svg></div>
+<div class="note">Límites / Limits: no incluye texto de ninguna norma (el requisito lo escribes tú), no decide si algo es o no conforme, no genera el informe ni las acciones correctivas (para eso, X06); una respuesta vencida es solo una fecha anterior a hoy sin respuesta recibida. / The tool counts what you record.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  const RES = ['conforme', 'buena práctica', 'observación', 'NC menor', 'NC mayor', 'no auditado'];
+  const isNC = (r) => r === 'NC menor' || r === 'NC mayor';
+  function day(s) { if (!/^\d{4}-\d{2}-\d{2}$/.test(String(s || ''))) return null; const t = Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)); return isFinite(t) && new Date(t).toISOString().slice(0, 10) === s ? Math.round(t / 86400000) : null; }
+  function flag(r, today) {
+    if (RES.indexOf(r.res) < 0) return 'resultado inválido';
+    if (isNC(r.res) && r.ev !== 'si') return 'sin evidencia';
+    if ((isNC(r.res) || r.res === 'observación') && r.resp !== 'si') {
+      const d = day(r.due), t = day(today);
+      if (r.due && d === null) return 'fecha inválida';
+      if (d !== null && t !== null && d < t) return 'respuesta vencida';
+      if (isNC(r.res) && d === null) return 'sin fecha de respuesta';
+    }
+    return '';
+  }
+  function summary(rs, today) {
+    const R = rs.map((r) => Object.assign({ r: r }, { flag: flag(r, today) })), valid = R.filter((x) => RES.indexOf(x.r.res) >= 0);
+    const cnt = {}; RES.forEach((k) => cnt[k] = 0); valid.forEach((x) => cnt[x.r.res]++);
+    const audited = valid.length - cnt['no auditado'], good = cnt['conforme'] + cnt['buena práctica'];
+    const areas = {}; valid.forEach((x) => { const a = String(x.r.area || 'sin área').trim() || 'sin área'; (areas[a] = areas[a] || {}); areas[a][x.r.res] = (areas[a][x.r.res] || 0) + 1; });
+    return { rows: R, total: rs.length, invalid: R.length - valid.length, counts: cnt, audited: audited, coverage: valid.length ? audited / valid.length : null, conformity: audited ? good / audited : null,
+      ncs: cnt['NC menor'] + cnt['NC mayor'], noEvidence: R.filter((x) => x.flag === 'sin evidencia').length, overdue: R.filter((x) => x.flag === 'respuesta vencida').length, areas: areas };
+  }
+  return { RES: RES, day: day, flag: flag, summary: summary };
+})();
+/*ENDCALC*/
+const COLR = { 'conforme': '#00857c', 'buena práctica': '#2a9d8f', 'observación': '#c98a00', 'NC menor': '#d9612b', 'NC mayor': '#8a1f11', 'no auditado': '#9aa5b4' };
+const EX = [['Producción', 'Registros de lote completos', 'conforme', 'si', '', 'no'], ['Producción', 'Control de cambios de formato', 'NC menor', 'si', '2026-09-25', 'no'], ['Producción', 'Limpieza entre lotes', 'buena práctica', 'si', '', 'no'], ['Calidad', 'Calibración de equipos', 'NC mayor', 'si', '2026-10-20', 'no'], ['Calidad', 'Gestión de desviaciones', 'observación', 'no', '2026-10-10', 'si'], ['Almacén', 'Control de caducidades', 'conforme', 'si', '', 'no'], ['Almacén', 'Zonas de cuarentena', 'NC menor', 'no', '2026-10-15', 'no'], ['Mantenimiento', 'Plan preventivo', 'no auditado', 'no', '', 'no']];
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+function addRow(v) { v = v || ['', '', 'no auditado', 'no', '', 'no']; const tr = document.createElement('tr');
+  v.forEach((x, i) => { const td = document.createElement('td'); let e; if (i === 2) { e = document.createElement('select'); CALC.RES.forEach((o) => { const p = document.createElement('option'); p.value = o; p.textContent = o; e.appendChild(p); }); e.value = x; e.onchange = calc; } else if (i === 3 || i === 5) { e = document.createElement('select'); ['no', 'si'].forEach((o) => { const p = document.createElement('option'); p.value = o; p.textContent = o; e.appendChild(p); }); e.value = x; e.onchange = calc; } else { e = document.createElement('input'); if (i === 4) e.type = 'date'; e.value = x; e.oninput = calc; } td.appendChild(e); tr.appendChild(td); });
+  const td = document.createElement('td'); td.className = 'r'; tr.appendChild(td); document.querySelector('#t tbody').appendChild(tr); calc(); }
+function loadEx() { document.querySelector('#t tbody').innerHTML = ''; EX.forEach(addRow); }
+const pc = (v) => v === null ? 'n/d' : (v * 100).toFixed(0) + '%';
+function calc() {
+  const trs = Array.from(document.querySelectorAll('#t tbody tr')), rs = trs.map((tr) => { const c = tr.children; return { area: c[0].firstChild.value, req: c[1].firstChild.value, res: c[2].firstChild.value, ev: c[3].firstChild.value, due: c[4].firstChild.value, resp: c[5].firstChild.value }; });
+  const S = CALC.summary(rs, document.getElementById('today').value);
+  S.rows.forEach((x, i) => { const t = trs[i].children[6]; t.textContent = x.flag; t.className = 'r ' + (x.flag ? 'flag' : ''); });
+  document.getElementById('k').innerHTML = [['Puntos', S.total], ['Cobertura (auditados)', pc(S.coverage)], ['Conformidad (de los auditados)', pc(S.conformity)], ['NC mayores', S.counts['NC mayor']], ['NC menores', S.counts['NC menor']], ['Observaciones', S.counts['observación']], ['Buenas prácticas', S.counts['buena práctica']], ['Hallazgos sin evidencia', S.noEvidence], ['Respuestas vencidas', S.overdue], ['Inválidos', S.invalid]].map((a) => '<div class="kpi">' + a[0] + '<b>' + a[1] + '</b></div>').join('');
+  const names = Object.keys(S.areas), mx = Math.max(1, ...names.map((n) => CALC.RES.reduce((a, k) => a + (S.areas[n][k] || 0), 0)));
+  let s = '', lx = 20; CALC.RES.forEach((k) => { s += '<rect x="' + lx + '" y="4" width="10" height="10" fill="' + COLR[k] + '"/><text x="' + (lx + 14) + '" y="13">' + k + '</text>'; lx += 130; });
+  names.forEach((n, i) => { let y = 220; const x = 40 + i * 130; CALC.RES.forEach((k) => { const c = S.areas[n][k] || 0, h = 170 * c / mx; if (c) { y -= h; s += '<rect x="' + x + '" y="' + y + '" width="70" height="' + h + '" fill="' + COLR[k] + '" stroke="#fff"/><text x="' + (x + 35) + '" y="' + (y + h / 2 + 4) + '" text-anchor="middle" fill="#fff">' + c + '</text>'; } }); s += '<text x="' + (x + 35) + '" y="238" text-anchor="middle">' + esc(n.slice(0, 14)) + '</text>'; });
+  document.getElementById('ch').innerHTML = s;
+}
+document.getElementById('today').oninput = calc;
+loadEx();
+</script></body></html>

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X06 · Desviaciones y CAPA: seguimiento</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td:first-child input{min-width:170px}td input{width:100%;font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px}td.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+@media print{header button{display:none}body{background:#fff}}
+td:first-child input{min-width:80px}.row{display:flex;gap:14px;flex-wrap:wrap}.row label{display:flex;flex-direction:column;font-size:11px;color:#5c6b80}.row input{font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px;width:130px}select{font:inherit}td input[type=date]{min-width:125px}
+</style></head><body>
+</head><body>
+<header><h1>X06 · Desviaciones y CAPA: seguimiento (ES / EN)</h1><button onclick="loadEx()">Cargar ejemplo / Load example</button><button onclick="addRow()">Añadir registro / Add record</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data: the records, dates and root causes are invented (no real deviation, product or person). Edit the cells; everything is calculated in this page and nothing is sent anywhere. This is a follow-up calculator, not a validated quality system or an electronic record.</div>
+<main>
+<div class="card"><h2>Parámetros / Parameters</h2><div class="row"><label>Fecha de hoy / Today<input id="today" type="date" value="2026-10-02"></label></div></div>
+<div class="card"><h2>Registros (desviaciones / CAPA) / Records</h2>
+<table id="t"><thead><tr><th>Id</th><th>Clase / Class</th><th>Causa raíz / Root cause category</th><th>Abierta / Opened</th><th>Vence / Due</th><th>Cerrada / Closed (vacío = abierta)</th><th>¿Repetida? / Recurrence</th><th>¿Eficacia comprobada? / Effectiveness checked</th><th>Estado / Status</th><th>Edad o ciclo, días / Age or cycle, d</th></tr></thead><tbody></tbody></table>
+<p class="src">Qué es CAPA: acción correctiva (eliminar la causa de una no conformidad para evitar que se repita) y preventiva (evitar que ocurra); Wikipedia "Corrective and preventive action", leída 2 oct 2026; ahí también: la investigación de la causa raíz es central y las acciones deben comprobarse como eficaces. Las métricas de abajo (vencidas, edad media, ciclo de cierre, % cerradas a tiempo, % repetidas, % con eficacia comprobada, tramos de antigüedad) son DEFINICIONES DE ESTA HERRAMIENTA, sin fuente externa; las clases crítica/mayor/menor y los plazos son convenciones de cada empresa y aquí son texto libre de ejemplo. / Metrics are this tool's own definitions; classes and due dates are free example values.</p></div>
+<div class="card"><h2>Resumen / Summary</h2><div class="kpis" id="k"></div></div>
+<div class="card"><h2>Antigüedad de abiertas y causas raíz / Age of open records and root causes</h2><svg id="ch" width="860" height="240" font-size="11"></svg></div>
+<div class="note">Límites / Limits: no valida firmas, versiones ni trazabilidad (no es un sistema GxP), no calcula riesgo ni prioridad, las fechas se comparan por día natural, un registro cerrado sin fecha de apertura o con cierre anterior a la apertura se marca como dato inválido. / No signatures, audit trail or risk scoring; invalid dates are flagged.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  function day(s) { if (!/^\d{4}-\d{2}-\d{2}$/.test(String(s || ''))) return null; const t = Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)); return isFinite(t) && new Date(t).toISOString().slice(0, 10) === s ? Math.round(t / 86400000) : null; }
+  function rec(r, today) {
+    const o = day(r.opened), d = day(r.due), c = r.closed ? day(r.closed) : null, t = day(today);
+    const out = { status: 'invalido', days: null, overdue: false, onTime: null, open: false };
+    if (o === null || t === null || (r.closed && c === null) || (c !== null && c < o) || (d !== null && d < o)) return out;
+    if (c === null) { out.open = true; out.days = Math.max(0, t - o); out.overdue = d !== null && t > d; out.status = out.overdue ? 'vencida' : 'abierta'; }
+    else { out.days = c - o; out.onTime = d === null ? null : c <= d; out.status = 'cerrada'; }
+    return out;
+  }
+  function summary(rs, today) {
+    const R = rs.map((r) => Object.assign({ r: r }, rec(r, today))), valid = R.filter((x) => x.status !== 'invalido');
+    const open = valid.filter((x) => x.open), closed = valid.filter((x) => !x.open);
+    const mean = (a) => a.length ? a.reduce((s, x) => s + x, 0) / a.length : null;
+    const withDue = closed.filter((x) => x.onTime !== null);
+    const buckets = { '0-30': 0, '31-60': 0, '61-90': 0, '>90': 0 };
+    open.forEach((x) => { buckets[x.days <= 30 ? '0-30' : x.days <= 60 ? '31-60' : x.days <= 90 ? '61-90' : '>90']++; });
+    const causes = {}; valid.forEach((x) => { const k = String(x.r.cause || 'sin clasificar').trim() || 'sin clasificar'; causes[k] = (causes[k] || 0) + 1; });
+    const causeList = Object.keys(causes).map((k) => ({ cause: k, n: causes[k] })).sort((a, b) => b.n - a.n || (a.cause < b.cause ? -1 : 1));
+    return { records: R, total: rs.length, invalid: R.length - valid.length, open: open.length, overdue: open.filter((x) => x.overdue).length, meanAge: mean(open.map((x) => x.days)), closed: closed.length, meanCycle: mean(closed.map((x) => x.days)),
+      onTimePct: withDue.length ? withDue.filter((x) => x.onTime).length / withDue.length : null, recurrencePct: valid.length ? valid.filter((x) => x.r.recur === 'si').length / valid.length : null,
+      effPct: closed.length ? closed.filter((x) => x.r.eff === 'si').length / closed.length : null, buckets: buckets, causes: causeList };
+  }
+  return { day: day, rec: rec, summary: summary };
+})();
+/*ENDCALC*/
+const EX = [['D-001', 'mayor', 'Procedimiento', '2026-07-01', '2026-08-15', '2026-08-10', 'no', 'si'], ['D-002', 'menor', 'Formación', '2026-07-20', '2026-08-20', '2026-09-05', 'no', 'no'], ['D-003', 'crítica', 'Equipo', '2026-08-15', '2026-09-15', '', 'si', 'no'], ['D-004', 'mayor', 'Material', '2026-09-01', '2026-10-31', '', 'no', 'no'], ['D-005', 'menor', 'Procedimiento', '2026-09-20', '2026-10-20', '', 'no', 'no'], ['D-006', 'mayor', 'Equipo', '2026-05-10', '2026-06-30', '2026-06-25', 'si', 'si'], ['D-007', 'menor', 'Error humano', '2026-06-01', '2026-07-01', '2026-06-20', 'no', 'si'], ['D-008', 'crítica', 'Procedimiento', '2026-06-15', '2026-07-30', '', 'no', 'no']];
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+function addRow(v) {
+  const tb = document.querySelector('#t tbody'), tr = document.createElement('tr'); v = v || ['D-nuevo', 'menor', '', '', '', '', 'no', 'no'];
+  v.forEach((x, i) => { const td = document.createElement('td'); let e; if (i === 6 || i === 7) { e = document.createElement('select'); ['no', 'si'].forEach((o) => { const op = document.createElement('option'); op.value = o; op.textContent = o; e.appendChild(op); }); } else { e = document.createElement('input'); if (i >= 3 && i <= 5) e.type = 'date'; } e.value = x; e.oninput = e.onchange = calc; td.appendChild(e); tr.appendChild(td); });
+  for (let i = 0; i < 2; i++) { const td = document.createElement('td'); td.className = 'r'; tr.appendChild(td); }
+  tb.appendChild(tr); calc();
+}
+function loadEx() { document.querySelector('#t tbody').innerHTML = ''; EX.forEach(addRow); }
+const pc = (v) => v === null ? 'n/d' : (v * 100).toFixed(0) + '%', f1 = (v) => v === null ? 'n/d' : v.toFixed(1);
+function calc() {
+  const trs = Array.from(document.querySelectorAll('#t tbody tr')), recs = trs.map((tr) => { const c = tr.children; return { id: c[0].firstChild.value, cls: c[1].firstChild.value, cause: c[2].firstChild.value, opened: c[3].firstChild.value, due: c[4].firstChild.value, closed: c[5].firstChild.value, recur: c[6].firstChild.value, eff: c[7].firstChild.value }; });
+  const S = CALC.summary(recs, document.getElementById('today').value);
+  S.records.forEach((x, i) => { const t = trs[i].children; t[8].textContent = x.status; t[8].className = 'r ' + (x.status === 'vencida' || x.status === 'invalido' ? 'flag' : x.status === 'cerrada' ? 'ok' : ''); t[9].textContent = x.days === null ? '' : x.days; });
+  document.getElementById('k').innerHTML = [['Registros', S.total], ['Abiertas', S.open], ['Vencidas', S.overdue], ['Edad media de abiertas', f1(S.meanAge) + ' d'], ['Cerradas', S.closed], ['Ciclo medio de cierre', f1(S.meanCycle) + ' d'], ['Cerradas a tiempo', pc(S.onTimePct)], ['Repetidas', pc(S.recurrencePct)], ['Eficacia comprobada (cerradas)', pc(S.effPct)], ['Datos inválidos', S.invalid]].map((k) => '<div class="kpi">' + k[0] + '<b>' + k[1] + '</b></div>').join('');
+  const svg = document.getElementById('ch'), keys = Object.keys(S.buckets), mx = Math.max(1, ...keys.map((k) => S.buckets[k]), ...S.causes.map((c) => c.n));
+  let s = '<text x="4" y="12" fill="#5c6b80">abiertas por antigüedad, días (izq.) · registros por causa raíz (der.)</text>';
+  keys.forEach((k, i) => { const h = 150 * S.buckets[k] / mx, x = 30 + i * 70; s += '<rect x="' + x + '" y="' + (190 - h) + '" width="56" height="' + h + '" fill="' + ['#00857c', '#c98a00', '#c0392b', '#8a1f11'][i] + '"/><text x="' + (x + 28) + '" y="206" text-anchor="middle">' + k + '</text><text x="' + (x + 28) + '" y="' + (186 - h) + '" text-anchor="middle">' + S.buckets[k] + '</text>'; });
+  S.causes.forEach((c, i) => { const h = 150 * c.n / mx, x = 400 + i * 75; s += '<rect x="' + x + '" y="' + (190 - h) + '" width="60" height="' + h + '" fill="#14213d"/><text x="' + (x + 30) + '" y="206" text-anchor="middle" font-size="10">' + esc(c.cause.slice(0, 12)) + '</text><text x="' + (x + 30) + '" y="' + (186 - h) + '" text-anchor="middle">' + c.n + '</text>'; });
+  svg.innerHTML = s;
+}
+document.getElementById('today').oninput = calc;
+loadEx();
+</script></body></html>

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X33 · Razón señal/ruido de Taguchi</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td:first-child input{min-width:170px}td input{width:100%;font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px}td.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+@media print{header button{display:none}body{background:#fff}}
+td:first-child input{min-width:80px}.row{display:flex;gap:14px;flex-wrap:wrap}.row label{display:flex;flex-direction:column;font-size:11px;color:#5c6b80}.row input{font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px;width:130px}select{font:inherit}td input[type=date]{min-width:125px}
+.m td{text-align:center;padding:6px;border:1px solid #fff;font-weight:600}.m th{text-align:center}select{margin-left:8px}</style></head><body>
+<header><h1>X33 · Razón señal/ruido de Taguchi (ES / EN)</h1><button onclick="calc()">Calcular / Calculate</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data (σ and difference are invented). Calculated in this page, nothing is sent anywhere. σ must come from your own earlier data; if it is a guess, the result is a guess.</div>
+<main>
+<div class="card"><h2>Entradas / Inputs</h2><div class="row">
+<label>Tipo de razón S/N / type<select id="ty" onchange="calc()"><option value="L">Cuanto mayor mejor / larger is better</option><option value="S">Cuanto menor mejor / smaller is better</option><option value="N2" selected>Nominal es lo mejor (solo varianza) / nominal is best (variance)</option><option value="N1">Nominal es lo mejor (media y varianza) / nominal is best (mean and variance)</option></select></label></div>
+<p class="src">Una combinación de factores por línea, con sus repeticiones separadas por comas, puntos y coma o espacios; decimales con punto (al menos 2 por línea para las de nominal). / One run per line, replicates separated by commas or spaces.</p>
+<textarea id="dt" rows="6" style="width:100%;font:12px monospace" oninput="calc()">12.1 11.8 12.4
+10.2 10.9 9.8
+13.0 12.9 13.1
+11.5 12.5 10.5</textarea></div>
+<div class="card"><h2>Resultado / Result</h2><div class="kpis" id="kp"></div><div id="tb"></div>
+<p class="src">Método (Minitab, «Methods and formulas for Analyze Taguchi Design», leída 2 oct 2026): cuanto mayor mejor S/N = -10·log₁₀(Σ(1/y²)/n); cuanto menor mejor S/N = -10·log₁₀(Σy²/n); nominal es lo mejor (solo varianza) S/N = -10·log₁₀(s²), con s la desviación típica muestral. Nominal es lo mejor (media y varianza) S/N = 10·log₁₀(ȳ²/s²) es la forma clásica de Taguchi: Minitab la lista pero su fórmula no se veía en el texto que leí; la misma fórmula, 10·log₁₀(ȳ²/s²), aparece en la documentación de SigmaXL (sigmaxl.com/overview_taguchi.shtml, leída 3 oct 2026) y en la de MATLAB snr (mathworks.com/help/stats/taguchidoe.snr.html, leída 3 oct 2026, que la escribe con std sin elevar al cuadrado, una diferencia que no he resuelto: esta página usa s² como SigmaXL). Mayor S/N es mejor en todos los casos. / S/N ratios in decibels, higher is better. The classic nominal-is-best form matches SigmaXL's documentation (read 3 Oct 2026); MATLAB's page writes std instead of variance and I did not resolve that difference.</p></div>
+<div class="card"><h2>S/N por combinación / S/N per run</h2><svg id="ch" width="860" height="260" font-size="11"></svg></div>
+<div class="note">Límites / Limits: esto calcula la razón S/N de cada combinación; no diseña el experimento ni hace la tabla de respuestas por factor (media del S/N por nivel); con pocas repeticiones la desviación es muy ruidosa; Wikipedia ("Taguchi methods") recoge críticas a maximizar un S/N: úsalo como un criterio más. Solo vale para respuestas positivas en las formas mayor y menor mejor con ceros o negativos (mayor mejor exige y > 0). / Computes S/N per run only; no factor response table.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  const isn = (x) => typeof x === 'number' && isFinite(x);
+  function parse(t) { return String(t).split(/\n/).map((l) => l.trim()).filter((l) => l.length).map((l) => l.split(/[\s;,]+/).filter((x) => x.length).map((x) => parseFloat(x))); }
+  function run(y, ty) {
+    if (!y.length || y.some((v) => !isn(v))) return null; const n = y.length, m = y.reduce((a, v) => a + v, 0) / n, L10 = Math.log10;
+    const s2 = n > 1 ? y.reduce((a, v) => a + (v - m) * (v - m), 0) / (n - 1) : null; let sn = null;
+    if (ty === 'S') sn = -10 * L10(y.reduce((a, v) => a + v * v, 0) / n);
+    else if (ty === 'L') { if (y.every((v) => v > 0)) sn = -10 * L10(y.reduce((a, v) => a + 1 / (v * v), 0) / n); }
+    else if (ty === 'N2') { if (s2 !== null && s2 > 0) sn = -10 * L10(s2); }
+    else if (ty === 'N1') { if (s2 !== null && s2 > 0 && m !== 0) sn = 10 * L10(m * m / s2); }
+    if (sn !== null && !isFinite(sn)) sn = null;
+    return { n, mean: m, sd: s2 === null ? null : Math.sqrt(s2), sn };
+  }
+  function analyse(rows, ty) { const R = rows.map((r) => run(r, ty)); const ok = R.filter((r) => r && r.sn !== null); let best = null; R.forEach((r, i) => { if (r && r.sn !== null && (best === null || r.sn > R[best].sn)) best = i; }); return { rows: R, best, valid: R.length > 0 && R.every((r) => r !== null), computed: ok.length }; }
+  return { parse, run, analyse };
+})();
+/*ENDCALC*/
+const $ = (i) => document.getElementById(i);
+const f2 = (x) => x === null ? '—' : x.toFixed(2).replace('.', ',');
+function calc() {
+  const ty = $('ty').value, A = CALC.analyse(CALC.parse($('dt').value), ty);
+  $('kp').innerHTML = !A.valid ? '<div class="kpi flag">Entradas no válidas</div>' : '<div class="kpi"><b>' + A.rows.length + '</b>combinaciones</div>' + (A.best === null ? '<div class="kpi flag">Ninguna se puede calcular con este tipo (revisa repeticiones y signos)</div>' : '<div class="kpi ok"><b>línea ' + (A.best + 1) + '</b>mayor S/N (' + f2(A.rows[A.best].sn) + ' dB)</div>');
+  let t = '';
+  if (A.valid) { t = '<table><thead><tr><th>Línea</th><th>n</th><th>Media</th><th>Desv. típica</th><th>S/N (dB)</th></tr></thead><tbody>' + A.rows.map((r, i) => '<tr><td>' + (i + 1) + (i === A.best ? ' ★' : '') + '</td><td class="r">' + r.n + '</td><td class="r">' + f2(r.mean) + '</td><td class="r">' + f2(r.sd) + '</td><td class="r">' + f2(r.sn) + '</td></tr>').join('') + '</tbody></table>'; }
+  $('tb').innerHTML = t;
+  let o = '<rect width="860" height="260" fill="#fff"/>';
+  if (A.valid && A.computed) {
+    const v = A.rows.map((r) => r.sn), lo = Math.min(0, Math.min.apply(null, v.filter((x) => x !== null))), hi = Math.max(0, Math.max.apply(null, v.filter((x) => x !== null))), pad = (hi - lo) * 0.1 || 1, W = 760, H = 190, X0 = 60, Y0 = 15, py = (x) => Y0 + H - (x - (lo - pad)) / (hi - lo + 2 * pad) * H, bw = Math.min(60, W / A.rows.length * 0.6);
+    o += '<line x1="' + X0 + '" y1="' + py(0).toFixed(1) + '" x2="' + (X0 + W) + '" y2="' + py(0).toFixed(1) + '" stroke="#999"/>';
+    A.rows.forEach((r, i) => { if (r.sn === null) return; const cx = X0 + (i + 0.5) / A.rows.length * W, y0 = py(0), y1 = py(r.sn); o += '<rect x="' + (cx - bw / 2).toFixed(1) + '" y="' + Math.min(y0, y1).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.abs(y1 - y0).toFixed(1) + '" fill="' + (i === A.best ? '#00857c' : '#9aa5b5') + '"/><text x="' + (cx - 12).toFixed(1) + '" y="' + (Y0 + H + 16) + '">línea ' + (i + 1) + '</text><text x="' + (cx - 14).toFixed(1) + '" y="' + (Math.min(y0, y1) - 4).toFixed(1) + '">' + f2(r.sn) + '</text>'; });
+    o += '<text x="' + X0 + '" y="' + (Y0 + H + 40) + '">Verde: mayor S/N (mejor). Barras hacia abajo = S/N negativo.</text>';
+  }
+  $('ch').innerHTML = o;
+}
+calc();
+</script></body></html>

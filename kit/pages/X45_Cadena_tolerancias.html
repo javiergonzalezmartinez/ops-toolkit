@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X45 · Cadena de tolerancias</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td:first-child input{min-width:170px}td input{width:100%;font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px}td.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+@media print{header button{display:none}body{background:#fff}}
+td:first-child input{min-width:80px}.row{display:flex;gap:14px;flex-wrap:wrap}.row label{display:flex;flex-direction:column;font-size:11px;color:#5c6b80}.row input{font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px;width:130px}select{font:inherit}td input[type=date]{min-width:125px}
+.m td{text-align:center;padding:6px;border:1px solid #fff;font-weight:600}.m th{text-align:center}select{margin-left:8px}</style></head><body>
+<header><h1>X45 · Cadena de tolerancias: caso peor frente a RSS (ES / EN)</h1><button onclick="calc()">Calcular / Calculate</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data (made-up dimensions, not a real drawing). Calculated in this page, nothing is sent anywhere.</div>
+<main>
+<div class="card"><h2>Entradas / Inputs</h2>
+<p class="src">Una cota por línea: «nombre; signo; nominal; tolerancia ±». Signo + si la cota agranda la holgura (distancia entre las dos piezas), - si la reduce. Punto decimal. / One dimension per line: "name; sign; nominal; tolerance (±)". + if it increases the gap, - if it reduces it.</p>
+<textarea id="dt" rows="7" style="width:100%;font:12px monospace" oninput="calc()">Alojamiento; +; 40.00; 0.20
+Casquillo; -; 10.00; 0.05
+Eje; -; 25.30; 0.05
+Arandela; -; 2.00; 0.02
+Tapa; -; 2.50; 0.03</textarea></div>
+<div class="card"><h2>Resultado / Result</h2><div class="kpis" id="kp"></div>
+<p class="src">Método (mechcodex.com, «Tolerance Stack-Up Calculator», leída 3 oct 2026; Wikipedia «Tolerance analysis», leída 3 oct 2026, que describe los dos enfoques sin dar la fórmula en el texto que leí): holgura nominal = Σ(signo·nominal); caso peor T = Σ tᵢ (todas las tolerancias en su extremo a la vez); RSS T = √(Σ tᵢ²) (tolerancias independientes y normales). Lo siguiente es mío y no está en esas fuentes: leo cada ± como 3σ de su cota (σ_holgura = T_RSS/3) para dar una probabilidad de holgura negativa con la normal; si tus cotas no son 3σ ni normales, ese número no vale. Φ por aproximación A&S 7.1.26 (error ~1,5e-7).</p></div>
+<div class="card"><h2>Rango de la holgura / Gap range</h2><svg id="c1" width="860" height="170" font-size="11"></svg></div>
+<div class="note">Límites / Limits: no modela tolerancias geométricas (GD&T), cotas no lineales, sesgos de proceso ni dependencias entre cotas; las holguras reales pueden salir de estos rangos si los procesos están descentrados. / No GD&amp;T, non-linear stacks, process bias or correlated dimensions.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  const isn = (x) => typeof x === 'number' && isFinite(x);
+  function phi(x) { const t = 1 / (1 + 0.2316419 * Math.abs(x)); const d = 0.3989422804014327 * Math.exp(-x * x / 2); const p = d * t * (0.319381530 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429)))); return x >= 0 ? 1 - p : p; }
+  function parse(t) { return String(t).split(/\n/).map((l) => l.trim()).filter((l) => l.length).map((l) => { const p = l.split(';').map((v) => v.trim()); return { name: p[0], sign: p[1] === '+' ? 1 : p[1] === '-' ? -1 : NaN, nom: parseFloat(p[2]), tol: parseFloat(p[3]), n: p.length }; }); }
+  function stack(rows) {
+    const o = { valid: false };
+    if (!rows.length || rows.some((r) => !r.name || r.n !== 4 || !isn(r.sign) || !isn(r.nom) || !isn(r.tol) || r.tol < 0)) return o;
+    o.valid = true; o.gap = rows.reduce((a, r) => a + r.sign * r.nom, 0);
+    o.wc = rows.reduce((a, r) => a + r.tol, 0); o.rss = Math.sqrt(rows.reduce((a, r) => a + r.tol * r.tol, 0));
+    o.sigma = o.rss / 3; o.pneg = o.sigma > 0 ? phi(-o.gap / o.sigma) : (o.gap < 0 ? 1 : 0);
+    let m = 0; rows.forEach((r, i) => { if (r.tol > rows[m].tol) m = i; }); o.main = m; o.share = o.rss > 0 ? rows[m].tol * rows[m].tol / (o.rss * o.rss) : 0; return o;
+  }
+  return { parse, stack, phi };
+})();
+/*ENDCALC*/
+const $ = (i) => document.getElementById(i);
+const f3 = (x) => x.toFixed(3).replace('.', ',');
+const pc = (x) => (x * 100 < 0.001 && x > 0 ? '< 0,001' : (x * 100).toFixed(3).replace('.', ',')) + ' %';
+const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+function calc() {
+  const rows = CALC.parse($('dt').value), r = CALC.stack(rows);
+  if (!r.valid) { $('kp').innerHTML = '<div class="kpi flag">Entradas no válidas (cada línea: nombre; + o -; nominal; tolerancia &gt;= 0)</div>'; $('c1').innerHTML = ''; return; }
+  $('kp').innerHTML = '<div class="kpi"><b>' + f3(r.gap) + '</b>holgura nominal</div><div class="kpi"><b>' + f3(r.gap - r.wc) + ' a ' + f3(r.gap + r.wc) + '</b>caso peor (±' + f3(r.wc) + ')</div><div class="kpi"><b>' + f3(r.gap - r.rss) + ' a ' + f3(r.gap + r.rss) + '</b>RSS (±' + f3(r.rss) + ')</div><div class="kpi"><b>' + pc(r.pneg) + '</b>holgura negativa (si ± = 3σ, mío)</div><div class="kpi"><b>' + esc(rows[r.main].name) + '</b>cota que más pesa en RSS (' + (r.share * 100).toFixed(0) + ' % de la varianza)</div>';
+  const lo = r.gap - r.wc, hi = r.gap + r.wc, a = Math.min(lo, 0) - 0.05 * (hi - lo), b = Math.max(hi, 0) + 0.05 * (hi - lo), X0 = 150, W = 650, X = (v) => X0 + (v - a) / (b - a) * W;
+  let o = '<rect width="860" height="170" fill="#fff"/>';
+  o += '<text x="8" y="42">Caso peor</text><rect x="' + X(lo).toFixed(1) + '" y="26" width="' + (X(hi) - X(lo)).toFixed(1) + '" height="26" fill="#c98a00"/>';
+  o += '<text x="8" y="92">RSS</text><rect x="' + X(r.gap - r.rss).toFixed(1) + '" y="76" width="' + (X(r.gap + r.rss) - X(r.gap - r.rss)).toFixed(1) + '" height="26" fill="#00857c"/>';
+  o += '<line x1="' + X(0).toFixed(1) + '" y1="14" x2="' + X(0).toFixed(1) + '" y2="116" stroke="#8a1f11" stroke-width="2"/><text x="' + (X(0) + 4).toFixed(1) + '" y="26" fill="#8a1f11">holgura 0</text>';
+  o += '<line x1="' + X(r.gap).toFixed(1) + '" y1="20" x2="' + X(r.gap).toFixed(1) + '" y2="108" stroke="#14213d" stroke-dasharray="4 3"/><text x="' + X(r.gap).toFixed(1) + '" y="132" text-anchor="middle">nominal ' + f3(r.gap) + '</text>';
+  o += '<text x="' + X(lo).toFixed(1) + '" y="148" text-anchor="middle">' + f3(lo) + '</text><text x="' + X(hi).toFixed(1) + '" y="148" text-anchor="middle">' + f3(hi) + '</text>';
+  $('c1').innerHTML = o;
+}
+calc();
+</script></body></html>

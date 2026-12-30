@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:">
+<title>X55 · Mann-Whitney U</title>
+<style>
+*{box-sizing:border-box}body{font:13px system-ui,sans-serif;margin:0;color:#14213d;background:#eef1f5}
+header{background:#0b1226;color:#fff;padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header h1{font-size:17px;margin:0}header button{background:#00857c;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer;font-weight:600}
+.note{background:#fff4d6;border-left:4px solid #c98a00;padding:7px 12px;margin:10px 18px;font-size:12px}
+main{margin:10px 18px 24px;display:grid;gap:12px}.card{background:#fff;border:1px solid #c9d1db;border-radius:4px;padding:10px 12px}
+.card h2{margin:0 0 6px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;background:#e6ebf1;padding:4px 6px;font-size:11px}td{border-top:1px solid #dde3ea;padding:2px 4px}td:first-child input{min-width:170px}td input{width:100%;font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px}td.r{text-align:right;font-variant-numeric:tabular-nums}
+.flag{color:#8a1f11;font-weight:600}.ok{color:#1b6b34;font-weight:600}.src{font-size:11px;color:#5c6b80}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}.kpi{background:#f6f8fb;border:1px solid #dde3ea;border-radius:4px;padding:6px 10px;min-width:150px}.kpi b{display:block;font-size:18px}
+@media print{header button{display:none}body{background:#fff}}
+td:first-child input{min-width:80px}.row{display:flex;gap:14px;flex-wrap:wrap}.row label{display:flex;flex-direction:column;font-size:11px;color:#5c6b80}.row input{font:inherit;border:1px solid #c9d1db;border-radius:3px;padding:3px 5px;width:130px}select{font:inherit}td input[type=date]{min-width:125px}
+.m td{text-align:center;padding:6px;border:1px solid #fff;font-weight:600}.m th{text-align:center}select{margin-left:8px}</style></head><body>
+<header><h1>X55 · Mann-Whitney U: ¿una muestra tiende a dar valores mayores? (ES / EN)</h1><button onclick="calc()">Calcular / Calculate</button><button onclick="window.print()">Imprimir / Print</button></header>
+<div class="note"><b>Datos de ejemplo ficticios.</b> Fictitious, illustrative example data: the tortoise and hare race of the Wikipedia article (finishing ranks 12 to 1; 6 + 6 animals). Calculated in this page, nothing is sent anywhere.</div>
+<main>
+<div class="card"><h2>Entradas / Inputs</h2>
+<label class="src" style="display:block">Muestra A (primera línea) y muestra B (segunda línea), valores separados por espacios o comas. Punto decimal. Los empates se tratan con rangos medios.</label>
+<textarea id="tb" rows="3" style="width:100%;font:12px ui-monospace,monospace;border:1px solid #c9d1db;border-radius:3px;padding:5px" oninput="calc()">12 6 5 4 3 2
+11 10 9 8 7 1</textarea>
+<p class="src">Ejemplo: A = tortugas, B = liebres, el valor es el rango de llegada (12 = primera). Cada muestra necesita al menos 2 valores. / Sample A on line 1, sample B on line 2.</p></div>
+<div class="card"><h2>Resultado / Result</h2><div class="kpis" id="kp"></div>
+<table id="at" style="margin-top:8px"></table>
+<p class="src">Método (Wikipedia, Mann-Whitney U test, leída 3 oct 2026): se ordenan todos los valores juntos, R1 = suma de rangos de A, U1 = R1 - n1(n1+1)/2, U2 = n1 n2 - U1 (cuenta de "victorias" por pares, 0,5 por empate). Su ejemplo (U tortugas = 11, U liebres = 25, sumas de rangos 32 y 46) está en las pruebas. El valor p exacto (sin empates, cuenta de todas las ordenaciones posibles) y el aproximado normal con corrección por empates y sin corrección de continuidad son míos: se comprobaron con scipy, no vienen de esa página. rho = U1 / (n1 n2), el mismo que describe la fuente como P(A &gt; B) + 0,5 P(A = B).</p></div>
+<div class="card"><h2>Datos por muestra y mediana / Data and median</h2><svg id="ch" width="860" height="200" font-size="11"></svg></div>
+<div class="note">Límites / Limits: con muestras pequeñas el aproximado normal es burdo (en el ejemplo da 0,262 frente a 0,310 exacto); el exacto solo se calcula sin empates y con n1 y n2 hasta 30; el test compara tendencias a dar valores mayores, no medianas en general; no estima el tamaño del efecto más allá de rho. / Small samples: use the exact p.</div>
+</main>
+<script>
+/*CALC*/
+const CALC = (function () {
+  const isn = (x) => typeof x === 'number' && isFinite(x);
+  function erfc(x) { const z = Math.abs(x), t = 1 / (1 + 0.5 * z); const r = t * Math.exp(-z * z - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277))))))))); return x >= 0 ? r : 2 - r; }
+  function parse(t) { return String(t).split(/\n/).map((l) => l.trim()).filter((l) => l.length).map((l) => l.split(/[\s,;]+/).map(Number)); }
+  // exact distribution of U without ties: number of ways, by dynamic programming on counts f(n1,n2,u)
+  function udist(n1, n2) { const memo = new Map(); function f(a, b) { const k = a + ',' + b; if (memo.has(k)) return memo.get(k); let r; if (a === 0 || b === 0) r = [1]; else { const x = f(a - 1, b), y = f(a, b - 1); r = new Array(a * b + 1).fill(0); x.forEach((v, i) => { r[i + b] += v; }); y.forEach((v, i) => { r[i] += v; }); } memo.set(k, r); return r; } return f(n1, n2); }
+  function mw(g) {
+    if (g.length !== 2) return { ok: false, why: 'Hacen falta exactamente 2 líneas (muestra A y muestra B)' };
+    if (g.some((r) => r.length < 2 || r.some((v) => !isn(v)))) return { ok: false, why: 'Cada muestra necesita al menos 2 valores numéricos' };
+    const A = g[0], B = g[1], n1 = A.length, n2 = B.length, N = n1 + n2;
+    const all = A.map((v) => ({ v, g: 0 })).concat(B.map((v) => ({ v, g: 1 }))).sort((a, b) => a.v - b.v);
+    let tie = 0, hasTies = false;
+    for (let i = 0; i < N;) { let j = i; while (j + 1 < N && all[j + 1].v === all[i].v) j++; const mr = (i + j) / 2 + 1; for (let k = i; k <= j; k++) all[k].r = mr; const t = j - i + 1; if (t > 1) { hasTies = true; tie += t * t * t - t; } i = j + 1; }
+    const R1 = all.filter((o) => o.g === 0).reduce((a, o) => a + o.r, 0), R2 = N * (N + 1) / 2 - R1;
+    const U1 = R1 - n1 * (n1 + 1) / 2, U2 = n1 * n2 - U1, Um = Math.min(U1, U2), mu = n1 * n2 / 2;
+    const sd = Math.sqrt(n1 * n2 / 12 * ((N + 1) - tie / (N * (N - 1))));
+    let pa = null; if (sd > 0) pa = Math.min(1, erfc(Math.abs(U1 - mu) / sd / Math.SQRT2));
+    let pe = null; if (!hasTies && n1 <= 30 && n2 <= 30) { const d = udist(n1, n2), tot = d.reduce((a, v) => a + v, 0); let lo = 0; for (let i = 0; i <= Math.floor(Um + 1e-9); i++) lo += d[i]; pe = Math.min(1, 2 * lo / tot); }
+    const med = (r) => { const s = r.slice().sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+    return { ok: true, n1, n2, N, R1, R2, U1, U2, rho: U1 / (n1 * n2), pa, pe, hasTies, medA: med(A), medB: med(B) };
+  }
+  return { parse, mw, udist };
+})();
+/*ENDCALC*/
+const $ = (i) => document.getElementById(i);
+const f2 = (x) => x.toFixed(2).replace('.', ','), f4 = (x) => x.toFixed(4).replace('.', ',');
+function calc() {
+  const r = CALC.mw(CALC.parse($('tb').value));
+  if (!r.ok) { $('kp').innerHTML = '<div class="kpi flag">' + r.why + '</div>'; $('at').innerHTML = ''; $('ch').innerHTML = ''; return; }
+  const p = r.pe !== null ? r.pe : r.pa;
+  $('kp').innerHTML = '<div class="kpi"><b>' + f2(r.U1) + '</b>U de A (R1 - n1(n1+1)/2)</div><div class="kpi"><b>' + f2(r.U2) + '</b>U de B</div><div class="kpi"><b>' + (p === null ? 'n/d' : f4(p)) + '</b>valor p (' + (r.pe !== null ? 'exacto' : 'aproximado normal') + ')</div><div class="kpi"><b>' + f4(r.rho) + '</b>rho = U1 / (n1 n2) (A &gt; B)</div><div class="kpi ' + (p !== null && p < 0.05 ? 'flag' : 'ok') + '"><b>' + (p !== null && p < 0.05 ? 'Diferencia al 5 %' : 'Sin evidencia al 5 %') + '</b>dos colas</div>';
+  $('at').innerHTML = '<tr><th></th><th>n</th><th>Suma de rangos</th><th>U</th><th>Mediana</th></tr><tr><td>A</td><td class="r">' + r.n1 + '</td><td class="r">' + f2(r.R1) + '</td><td class="r">' + f2(r.U1) + '</td><td class="r">' + f2(r.medA) + '</td></tr><tr><td>B</td><td class="r">' + r.n2 + '</td><td class="r">' + f2(r.R2) + '</td><td class="r">' + f2(r.U2) + '</td><td class="r">' + f2(r.medB) + '</td></tr><tr><td colspan="5" class="src">U1 + U2 = ' + f2(r.U1 + r.U2) + ' = n1 n2. p aproximado normal: ' + (r.pa === null ? 'n/d' : f4(r.pa)) + (r.pe === null ? '; exacto no disponible (hay empates o n &gt; 30)' : '; exacto: ' + f4(r.pe)) + '.</td></tr>';
+  const g = CALC.parse($('tb').value), all = g[0].concat(g[1]), lo = Math.min(...all), hi = Math.max(...all), pad = (hi - lo) * 0.08 || 1, X = (v) => 60 + (v - (lo - pad)) / ((hi + pad) - (lo - pad)) * 760;
+  let o = '<rect width="860" height="200" fill="#fff"/><line x1="60" y1="170" x2="820" y2="170" stroke="#999"/>';
+  g.forEach((row, i) => { const cy = 60 + 60 * i, col = i ? '#c98a00' : '#00857c'; o += '<text x="8" y="' + (cy + 4) + '" fill="' + col + '">' + (i ? 'B' : 'A') + '</text>'; const seen = {}; row.forEach((v) => { const k = v; seen[k] = (seen[k] || 0) + 1; o += '<circle cx="' + X(v).toFixed(1) + '" cy="' + (cy - (seen[k] - 1) * 8).toFixed(1) + '" r="4" fill="' + col + '"/>'; }); const m = i ? r.medB : r.medA; o += '<line x1="' + X(m).toFixed(1) + '" y1="' + (cy - 22) + '" x2="' + X(m).toFixed(1) + '" y2="' + (cy + 12) + '" stroke="#8a1f11" stroke-dasharray="4 3"/><text x="' + (X(m) + 4).toFixed(1) + '" y="' + (cy - 24) + '" fill="#8a1f11" font-size="10">mediana ' + f2(m) + '</text>'; });
+  o += '<text x="60" y="190" fill="#5c6b80" font-size="10">' + f2(lo) + '</text><text x="820" y="190" text-anchor="end" fill="#5c6b80" font-size="10">' + f2(hi) + '</text>';
+  $('ch').innerHTML = o;
+}
+calc();
+</script></body></html>
