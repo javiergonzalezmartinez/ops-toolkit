@@ -7,7 +7,7 @@ Pequeñas fórmulas legibles para números de planta: **coste hora** y **OEE**. 
 
 **Calculadora en el navegador / Browser calculator:** <https://javiergonzalezmartinez.github.io/ops-toolkit/>
 
-[![Calculadora de coste hora y OEE](docs/calculadora.png)](https://javiergonzalezmartinez.github.io/ops-toolkit/)
+[![Portada de ops-toolkit: en qué se va un turno, minuto a minuto](docs/calculadora.png)](https://javiergonzalezmartinez.github.io/ops-toolkit/)
 
 > The numbers in the examples are illustrative inputs, not results from any real company.
 > Los números de los ejemplos son datos de ejemplo, no resultados de ninguna empresa real.
@@ -20,7 +20,7 @@ Pequeñas fórmulas legibles para números de planta: **coste hora** y **OEE**. 
 | `test_ops_toolkit.py` | Tests that check the formulas against hand calculations |
 | `oee_shifts_example.csv` | Example shift log (3 made-up shifts) |
 | `docs/formulas.md` | Every formula with a worked example you can check by hand |
-| `docs/index.html` | Static bilingual (EN/ES) calculator page using the same formulas |
+| `docs/index.html` | Home page (ES/EN): OEE minute by minute, hourly cost, search by problem and routes. Same formulas. Generated: edit `kit/home.*` instead |
 | `docs/pack/` | 91 standalone calculator pages (one per tool) plus the index, served with the site. Generated: edit `kit/` instead |
 | `kit/` | Source of the pages: formulas, catalogue, shared look and behaviour, and `build.py` ([how it works](kit/README.md)) |
 | `test_pack.py` | Checks the pack: index lists every page, links resolve, no external requests, formulas untouched by the build |
@@ -65,7 +65,7 @@ Use a measured ideal rate (time a good cycle with a stopwatch), not the catalogu
 
 ## Calculator page
 
-`docs/index.html` is a single static file with no dependencies. Open it in a browser, or serve the `docs/` folder with GitHub Pages.
+`docs/index.html` is a single static file with no dependencies, built by `python3 kit/build.py` from `kit/home.html`, `kit/home.css` and `kit/home.js`. Open it in a browser, or serve the `docs/` folder with GitHub Pages.
 
 ## 91 manufacturing calculators / 91 calculadoras de fabricación
 

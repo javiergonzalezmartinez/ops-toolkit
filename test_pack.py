@@ -90,3 +90,34 @@ def test_catalog_matches_the_pages():
     assert len(tools) == len(files) == PAGES - 1
     assert all(t["g"] in groups and t["q"]["es"] and t["q"]["en"] for t in tools)
     assert all(f in files for _, _, route in kit.catalog.ROUTES for f in route)
+
+
+HOME = os.path.join(os.path.dirname(PACK), "index.html")
+
+
+def _home():
+    with open(HOME, encoding="utf-8") as f:
+        return f.read()
+
+
+def test_home_is_what_the_kit_builds():
+    assert _home() == _kit().home()
+
+
+def test_home_links_resolve_and_loads_nothing_external():
+    text, names = _home(), set(_names())
+    links = set(re.findall(r'href="pack/([^"#]+)', text))
+    assert len(links) > 30 and links <= names, sorted(links - names)
+    local = set(re.findall(r'href="([^"#:]+)"', text))  # every link that stays on the site
+    missing = sorted(h for h in local if not os.path.exists(os.path.join(os.path.dirname(HOME), h)))
+    assert not missing, missing
+    assert "Content-Security-Policy" in text
+    assert re.findall(r'<(?:script|img|iframe)[^>]+src=|<link[^>]+href="http', text) == []
+    assert "e2building" not in text  # the public page stays clear of the commercial brand
+
+
+def test_home_problems_and_next_steps_are_tools():
+    kit = _kit()
+    files = {t["file"] for t in kit.catalog.tools()}
+    assert all(es and en and len(fs) == 3 and set(fs) <= files for es, en, fs in kit.catalog.PROBLEMS)
+    assert set(re.findall(r"'([A-HX]\d\d_\w+)'", kit.read("home.js"))) <= files

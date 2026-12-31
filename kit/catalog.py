@@ -21,6 +21,19 @@ ROUTES = [
     ("Hoja de ruta digital", "Digital roadmap", ["A02_SIRI", "A03_Capacidades", "A05_Casos_Uso", "H01_Hoja_Ruta", "H03_Cambio"]),
 ]
 
+# Home page: what people say on the shop floor, and the three tools that answer it. The first one lends its picture.
+PROBLEMS = [
+    ("La línea se para cada dos por tres", "The line keeps stopping", ["X36_Pareto", "X03_Fiabilidad_Mantenimiento", "X23_Weibull"]),
+    ("Siempre hay cola delante de la misma máquina", "There is always a queue at the same machine", ["B03_Capacidad", "X21_Kingman", "X09_Colas"]),
+    ("Cambiar de formato se come el turno", "Changeovers eat the shift", ["X04_Takt_Balanceo_SMED", "X50_EPEI", "X17_Lote_produccion"]),
+    ("Sobra stock y aun así falta lo que piden", "Too much stock, and still not what they order", ["X05_Inventario_ABC_XYZ", "X43_Kanban", "X16_Lote_economico"]),
+    ("Salen defectos y nadie sabe por qué", "Defects appear and nobody knows why", ["B08_SPC_MSA", "X53_Chi_cuadrado", "X58_DOE_2k"]),
+    ("El cliente pide un Cpk y no me fío del calibre", "The customer wants a Cpk and I do not trust the gauge", ["X30_Cp_Cpk_intervalo", "X56_Gage_RR", "X45_Cadena_tolerancias"]),
+    ("Hay que justificar una máquina nueva", "We have to justify a new machine", ["A06_Caso_Negocio", "X48_Punto_equilibrio", "X14_Escenarios_encadenados"]),
+    ("Toca elegir un MES", "It is time to choose an MES", ["C03_RFP_MES", "C02_RTM", "H05_TCO"]),
+    ("Quieren meter IA en la planta", "They want AI in the plant", ["A05_Casos_Uso", "E01_Gobierno_IA", "X08_Datos_I40"]),
+]
+
 TOOLS = """
 A02_SIRI|diag|Madurez Smart Manufacturing|Smart manufacturing maturity|¿Dónde estás y dónde quieres estar en 16 dimensiones?|Where are you and where do you want to be across 16 dimensions?|siri madurez assessment industria 4.0 radar evaluación
 A03_Capacidades|diag|Capacidades de transformación|Transformation capabilities|¿Qué capacidad frena más tu transformación?|Which capability holds your transformation back the most?|madurez brecha mapa calor readiness

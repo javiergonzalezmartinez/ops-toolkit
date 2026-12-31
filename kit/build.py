@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds docs/pack from kit/. Run:  python3 kit/build.py   (no dependencies)
+"""Builds docs/pack and docs/index.html from kit/. Run:  python3 kit/build.py   (no dependencies)
 
 kit/pages/   the calculators: HTML, inputs and formulas. Edit a formula here.
 kit/*.js|css the shared look and behaviour. Edit once, every page changes.
@@ -19,6 +19,7 @@ import catalog  # noqa: E402
 OUT = os.path.join(os.path.dirname(KIT), "docs", "pack")
 CSP = ("default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; "
        "connect-src 'none'; form-action 'none'")
+SITE = "https://javiergonzalezmartinez.github.io/ops-toolkit/"
 FONTS = [("Barlow", 400, "barlow-400"), ("Barlow", 600, "barlow-600"), ("Barlow Semi Condensed", 600, "barlow-semi-condensed-600")]
 
 
@@ -50,12 +51,12 @@ def only(src, code):
     return parts[0] + "".join(p for p in parts[1:] if p.startswith("  K.%s = " % code)) + tail
 
 
-def page(tool, body, scripts, css):
+def page(tool, body, scripts, css, head=""):
     return "\n".join([
         "<!doctype html>", '<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
         '<meta http-equiv="Content-Security-Policy" content="%s">' % CSP,
         "<title>%s · %s</title>" % (tool["code"], html.escape(tool["t"]["es"])),
-        '<meta name="description" content="%s">' % html.escape(tool["q"]["es"], True),
+        '<meta name="description" content="%s">' % html.escape(tool["q"]["es"], True), *([head] if head else []),
         "<style>", css, "</style>",
         "<script>document.documentElement.className='kit';addEventListener('error',function(){document.documentElement.className=''})</script>",
         "</head><body>", body, *("<script>\n%s\n</script>" % s for s in scripts), "</body></html>", ""])
@@ -93,7 +94,39 @@ def index(css):
         t["file"], t["code"], thumbs.get(t["code"], ""), html.escape(t["t"]["es"]), html.escape(t["q"]["es"]), t["code"]) for t in ts)
     body = read("index.html").replace("<!--TILES-->", links)
     return page({"code": "Kit", "t": {"es": "91 calculadoras de fabricación"}, "q": {"es": "Calculadoras de operaciones, calidad, mantenimiento e industria digital. Sin instalación, con tus datos y en tu navegador."}},
-                body, [data, read("viz.js"), read("shell.js"), read("index.js")], css + "\n" + read("index.css"))
+                body, [data, read("viz.js"), read("shell.js"), read("search.js"), read("index.js")], css + "\n" + read("index.css"))
+
+
+def two(tag, es, en, cls=""):
+    """An element with its text in both languages; Spanish is what shows without JavaScript."""
+    es, en = html.escape(es, True), html.escape(en, True)
+    return '<%s%s data-es="%s" data-en="%s">%s</%s>' % (tag, ' class="%s"' % cls if cls else "", es, en, es, tag)
+
+
+def home():
+    """docs/index.html: the front door. Same look as the tools, one file, no external requests."""
+    thumbs, ts = json.loads(read("thumbs.json")), catalog.tools()
+    by = {t["file"]: t for t in ts}
+    th = lambda f: '<span class="th">%s</span>' % thumbs[by[f]["code"]]
+    url = lambda f: "pack/%s.html" % f
+    problems = "".join('<article class="prob"><a class="pic" href="%s" tabindex="-1" aria-hidden="true">%s</a><div>%s<ul>%s</ul></div></article>' % (
+        url(fs[0]), th(fs[0]), two("h3", es, en),
+        "".join('<li><a href="%s">%s</a></li>' % (url(f), two("span", by[f]["t"]["es"], by[f]["t"]["en"])) for f in fs)) for es, en, fs in catalog.PROBLEMS)
+    routes = "".join('<div class="route"><h3><a href="pack/00_Indice.html#r=%d">%s</a></h3><ol>%s</ol></div>' % (
+        i, two("span", es, en), "".join('<li><a href="%s">%s%s</a></li>' % (url(f), th(f), two("span", by[f]["t"]["es"], by[f]["t"]["en"], "rn")) for f in fs))
+        for i, (es, en, fs) in enumerate(catalog.ROUTES))
+    fams = "".join('<a href="pack/00_Indice.html#f=%s"><b>%d</b>%s</a>' % (g, sum(t["g"] == g for t in ts), two("span", es, en)) for g, es, en in catalog.GROUPS)
+    body = read("home.html").replace("<!--PROBLEMS-->", problems).replace("<!--ROUTES-->", routes).replace("<!--FAMILIES-->", fams)
+    data = "var KIT_INDEX=" + js({"tools": [{k: t[k] for k in ("file", "code", "t", "q", "s")} for t in ts]}) + ";"
+    title, desc = "91 calculadoras para tu fábrica", "Mira en qué se va un turno, cuánto cuesta tu hora y qué calculadora responde a tu problema. Gratis, sin instalar nada y con tus datos en tu navegador."
+    head = "\n".join([
+        '<meta property="og:type" content="website"><meta property="og:title" content="%s">' % title,
+        '<meta property="og:description" content="%s">' % desc,
+        '<meta property="og:url" content="%s"><meta property="og:image" content="%scalculadora.png">' % (SITE, SITE),
+        '<meta name="twitter:card" content="summary_large_image"><meta name="theme-color" content="#14352e">',
+        '<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%276%27 fill=%27%2314352e%27/%3E%3Cpath d=%27M6 6h9v9H6zM17 6h9v9h-9zM6 17h9v9H6z%27 fill=%27%2323ab7e%27/%3E%3Cpath d=%27M17 17h9v9h-9z%27 fill=%27%23e8604c%27/%3E%3C/svg%3E">'])
+    css = fonts() + "\n" + read("kit.css") + "\n" + read("index.css") + "\n" + read("home.css")
+    return page({"code": "ops-toolkit", "t": {"es": title}, "q": {"es": desc}}, body, [data, read("search.js"), read("home.js")], css, head)
 
 
 if __name__ == "__main__":
@@ -101,4 +134,6 @@ if __name__ == "__main__":
     for name, text in done.items():
         with open(os.path.join(OUT, name), "w", encoding="utf-8") as f:
             f.write(text)
+    with open(os.path.join(os.path.dirname(OUT), "index.html"), "w", encoding="utf-8") as f:
+        f.write(home())
     print(len(done), "pages,", sum(len(t.encode()) for t in done.values()) // 1024, "KB")
