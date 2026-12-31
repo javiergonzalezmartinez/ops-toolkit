@@ -93,11 +93,6 @@ python3 -c "import test_ops_toolkit as t; [getattr(t, n)() for n in dir(t) if n.
 
 (or `pytest` if you have it). See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
-## Excel versions
-
-If you prefer a spreadsheet, e2b offers free bilingual Excel calculators with a guide:
-https://e2building.com/plantillas/calculadora-oee/ and https://e2building.com/plantillas/calculadora-coste-hora/
-
 ## Author
 
-Javier González Martínez - industrial operations and Industry 4.0. [e2b](https://e2building.com)
+Javier González Martínez - industrial operations and Industry 4.0.[portfolio](https://javiergonzalezmartinez.github.io/javiergonzalezmartinez/)
