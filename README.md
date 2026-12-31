@@ -95,4 +95,4 @@ python3 -c "import test_ops_toolkit as t; [getattr(t, n)() for n in dir(t) if n.
 
 ## Author
 
-Javier González Martínez - industrial operations and Industry 4.0.[ portfolio](https://javiergonzalezmartinez.github.io/javiergonzalezmartinez/)
+Javier González Martínez - industrial operations and Industry 4.0 [portfolio](https://javiergonzalezmartinez.github.io/javiergonzalezmartinez/)
