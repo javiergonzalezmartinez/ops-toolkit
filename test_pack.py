@@ -108,8 +108,12 @@ def test_home_links_resolve_and_loads_nothing_external():
     text, names = _home(), set(_names())
     links = set(re.findall(r'href="pack/([^"#]+)', text))
     assert len(links) > 30 and links <= names, sorted(links - names)
+    local = set(re.findall(r'href="([^"#:]+)"', text))  # every link that stays on the site
+    missing = sorted(h for h in local if not os.path.exists(os.path.join(os.path.dirname(HOME), h)))
+    assert not missing, missing
     assert "Content-Security-Policy" in text
     assert re.findall(r'<(?:script|img|iframe)[^>]+src=|<link[^>]+href="http', text) == []
+    assert "e2building" not in text  # the public page stays clear of the commercial brand
 
 
 def test_home_problems_and_next_steps_are_tools():
