@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0 - 2027-01-02
+
+- New page `docs/planta.html`: a plant taken from a production log in line-sim arrives in the link and fills in up to five calculators (capacity, value stream, Kingman, M/M/c and, with four products, EPEI). Tests check by hand that they all give the same load.
+
+## 0.5.0 - 2027-01-02
+
+- New page `docs/planta.html`: a plant taken from a production log in line-sim arrives in the link and fills in up to five calculators (capacity, value stream, Kingman, M/M/c and, with four products, EPEI). Tests check by hand that capacity and value stream give the same load as the page.
+
 ## 0.4.0 - 2026-12-31
 
 - New home page with the look of the tools: a shift drawn minute by minute from your OEE data, hourly cost against your rate, nine shop-floor problems with the tools that answer them, search, routes and families. Same formulas and same example data as before.

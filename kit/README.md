@@ -16,6 +16,8 @@ Sin dependencias. Cada página sale como un solo archivo, sin peticiones externa
 | `kit/viz.js` | Dibuja cualquier gráfico a partir de una escena (`rect`, `line`, `poly`, `circ`, `text`) con colores por función: `ok`, `amber`, `red`, `ink`… |
 | `kit/shell.js` | Lo común: cifras, casos, enlace, marca, exportación, presentación, inserción. |
 | `kit/home.html`, `kit/home.css`, `kit/home.js` | La portada: el turno minuto a minuto, el coste hora y el buscador. Los problemas que lista están en `PROBLEMS`, en `kit/catalog.py`. |
+| `kit/plant.html`, `kit/plant.css`, `kit/plant.js`, `kit/plant-page.js` | `docs/planta.html`: reparte entre las calculadoras la planta que llega de line-sim en el enlace. Si cambias los controles de B02, B03, X09, X21 o X50, revisa `plant.js`. |
+| `kit/plant.html`, `kit/plant.css`, `kit/plant.js`, `kit/plant-page.js` | `docs/planta.html`: reparte entre las calculadoras la planta que llega de line-sim en el enlace. Si cambias los controles de B02, B03, X09, X21 o X50, revisa `plant.js`. |
 | `kit/search.js` | El buscador, común a la portada y al índice. |
 | `kit/engine.js`, `kit/heroes.js` | Motor de las páginas A–H y el visual propio de cada una. |
 | `kit/xpage.js`, `kit/retrace.js`, `kit/extras.js` | Visten las páginas X: recolocan sus controles, redibujan su SVG a cualquier ancho y añaden visuales propios. |

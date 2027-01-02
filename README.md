@@ -21,6 +21,8 @@ Pequeñas fórmulas legibles para números de planta: **coste hora** y **OEE**. 
 | `oee_shifts_example.csv` | Example shift log (3 made-up shifts) |
 | `docs/formulas.md` | Every formula with a worked example you can check by hand |
 | `docs/index.html` | Home page (ES/EN): OEE minute by minute, hourly cost, search by problem and routes. Same formulas. Generated: edit `kit/home.*` instead |
+| `docs/planta.html` | Your plant in the calculators (ES/EN): load a production log once in [line-sim](https://javiergonzalezmartinez.github.io/line-sim/plant3d.html#historico) and several open filled in. Generated: edit `kit/plant*` instead |
+| `docs/planta.html` | Your plant in the calculators (ES/EN): load a production log once in [line-sim](https://javiergonzalezmartinez.github.io/line-sim/plant3d.html#historico) and several open filled in. Generated: edit `kit/plant*` instead |
 | `docs/pack/` | 91 standalone calculator pages (one per tool) plus the index, served with the site. Generated: edit `kit/` instead |
 | `kit/` | Source of the pages: formulas, catalogue, shared look and behaviour, and `build.py` ([how it works](kit/README.md)) |
 | `test_pack.py` | Checks the pack: index lists every page, links resolve, no external requests, formulas untouched by the build |
