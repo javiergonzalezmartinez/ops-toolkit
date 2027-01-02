@@ -22,6 +22,8 @@ CSP = ("default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline
 SITE = "https://javiergonzalezmartinez.github.io/ops-toolkit/"
 FONTS = [("Barlow", 400, "barlow-400"), ("Barlow", 600, "barlow-600"), ("Barlow Semi Condensed", 600, "barlow-semi-condensed-600")]
 
+ICON = '<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%276%27 fill=%27%2314352e%27/%3E%3Cpath d=%27M6 6h9v9H6zM17 6h9v9h-9zM6 17h9v9H6z%27 fill=%27%2323ab7e%27/%3E%3Cpath d=%27M17 17h9v9h-9z%27 fill=%27%23e8604c%27/%3E%3C/svg%3E">'
+
 
 def read(*p):
     with open(os.path.join(KIT, *p), encoding="utf-8") as f:
@@ -124,9 +126,17 @@ def home():
         '<meta property="og:description" content="%s">' % desc,
         '<meta property="og:url" content="%s"><meta property="og:image" content="%scalculadora.png">' % (SITE, SITE),
         '<meta name="twitter:card" content="summary_large_image"><meta name="theme-color" content="#14352e">',
-        '<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%276%27 fill=%27%2314352e%27/%3E%3Cpath d=%27M6 6h9v9H6zM17 6h9v9h-9zM6 17h9v9H6z%27 fill=%27%2323ab7e%27/%3E%3Cpath d=%27M17 17h9v9h-9z%27 fill=%27%23e8604c%27/%3E%3C/svg%3E">'])
+        ICON])
     css = fonts() + "\n" + read("kit.css") + "\n" + read("index.css") + "\n" + read("home.css")
     return page({"code": "ops-toolkit", "t": {"es": title}, "q": {"es": desc}}, body, [data, read("search.js"), read("home.js")], css, head)
+
+
+def plant():
+    """docs/planta.html: the plant that line-sim takes from a production log, spread over the calculators."""
+    title, desc = "Tu planta en las calculadoras", "Sube una vez el histórico de producción y las calculadoras de capacidad, flujo y colas se abren con los datos de tu planta."
+    data = "var KIT_INDEX=" + js({"tools": [{k: t[k] for k in ("file", "t")} for t in catalog.tools()]}) + ";"
+    css = "\n".join([fonts(), read("kit.css"), read("index.css"), read("home.css"), read("plant.css")])
+    return page({"code": "ops-toolkit", "t": {"es": title}, "q": {"es": desc}}, read("plant.html"), [data, read("plant.js"), read("plant-page.js")], css, ICON)
 
 
 if __name__ == "__main__":
@@ -136,4 +146,6 @@ if __name__ == "__main__":
             f.write(text)
     with open(os.path.join(os.path.dirname(OUT), "index.html"), "w", encoding="utf-8") as f:
         f.write(home())
+    with open(os.path.join(os.path.dirname(OUT), "planta.html"), "w", encoding="utf-8") as f:
+        f.write(plant())
     print(len(done), "pages,", sum(len(t.encode()) for t in done.values()) // 1024, "KB")
